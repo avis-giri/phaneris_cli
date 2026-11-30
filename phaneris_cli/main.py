@@ -99,7 +99,7 @@ class Out:
 class Fail(Exception):
     def __init__(self, message, hint=None, code=1):
         super().__init__(message)
-        self.message, self.hint, self.code = message, hint, code
+        self.message, self.hint, self.code = str(message), hint, code  # always text, whatever the server sent
 
 
 def fail(message, hint=None, code=1):
@@ -145,6 +145,8 @@ HINTS = {
 
 def explain(e):
     """A server error as a message and the next step."""
+    if e.code == "timeout" or e.status == 504:
+        return Fail(e.message, None)  # the message already says what happened and that nothing was counted
     if e.status == 0:
         return Fail(e.message, "Check your network, then run: phaneris doctor")
     if e.status == 401 and e.code == "idle_signed_out":
@@ -154,7 +156,7 @@ def explain(e):
     if e.status == 503 and "not switched on" in e.message:
         return Fail(e.message, "Nothing was counted. Questions are being set up on this site; try again later.")
     if e.status in (502, 503):  # the answer service busy or failing: nothing was counted
-        return Fail(e.message, "Nothing was counted. Try again in a minute.")
+        return Fail(e.message, None if "Nothing was counted" in e.message else "Nothing was counted. Try again in a minute.")
     if e.code == "two_step_setup_required":
         return Fail(e.message, "Sign in to the console in a browser, set up two-step sign-in, then run: phaneris login")
     return Fail(e.message, HINTS.get(e.code))

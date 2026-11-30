@@ -20,6 +20,25 @@ class ApiError(Exception):
         self.status, self.message, self.code = status, message, code
 
 
+HOST_ERRORS = {  # what the hosting service (not Phaneris) answers when a request runs too long or fails there
+    502: "The server could not answer just now. Nothing was counted; try again in a minute.",
+    503: "The server is busy. Nothing was counted; try again in a minute.",
+    504: "That took longer than the server allows. Nothing was counted; try a narrower question, or try again.",
+}
+
+
+def error_text(status, err):
+    """(message, code) from any error body: Phaneris answers {"error": "text", "code": "..."}, while the hosting
+    service can answer {"error": {"code": "504", "message": "..."}} or plain text. Always returns a string message."""
+    raw = err.get("error") if isinstance(err, dict) else None
+    code = err.get("code") if isinstance(err, dict) and isinstance(err.get("code"), str) else None
+    if isinstance(raw, dict):  # the host's own error page, not the app's
+        return HOST_ERRORS.get(status, str(raw.get("message") or f"The server answered {status}.")), code or "host_error"
+    if isinstance(raw, str) and raw.strip():
+        return raw, code
+    return HOST_ERRORS.get(status, f"The server answered {status}."), code
+
+
 class Api:
     def __init__(self, server, token=None):
         self.server = server.rstrip("/")
@@ -47,13 +66,20 @@ class Api:
                 err = json.loads(e.read() or b"{}")
             except ValueError:
                 err = {}
-            if e.code == 401 and err.get("code") == "idle_signed_out" and self.token:
+            message, code = error_text(e.code, err)
+            if e.code == 401 and code == "idle_signed_out" and self.token:
                 from . import store
 
                 store.delete_token(self.server)  # the server ended it; nothing should keep the old token here
-            raise ApiError(e.code, err.get("error") or f"The server answered {e.code}.", err.get("code")) from None
+            raise ApiError(e.code, message, code) from None
         except urllib.error.URLError as e:
-            raise ApiError(0, f"Could not reach {self.server}: {e.reason}") from None
+            if isinstance(e.reason, TimeoutError):
+                raise ApiError(0, "The server took too long to answer. Nothing was counted; try again.", "timeout") from None
+            raise ApiError(0, f"Could not reach {self.server}: {e.reason}", "unreachable") from None
+        except TimeoutError:
+            raise ApiError(0, "The server took too long to answer. Nothing was counted; try again.", "timeout") from None
+        except (ConnectionError, OSError) as e:  # a dropped connection mid-answer, for example
+            raise ApiError(0, f"The connection to {self.server} was lost ({type(e).__name__}). Try again.", "unreachable") from None
 
     def get(self, path, **kw):
         return self.call("GET", path, **kw)

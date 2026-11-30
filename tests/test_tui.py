@@ -723,3 +723,29 @@ def test_a_new_tab_comes_to_the_front_even_with_focus_elsewhere(server, capsys, 
             assert app.tab_lines[app.pane().tabs.active] == "USAGE"
 
     run(go())
+
+
+def test_a_question_the_host_cuts_off_is_a_plain_line_and_the_pane_carries_on(server, capsys, monkeypatch):  # noqa: F811
+    from test_cli import HOST_TIMEOUT
+
+    app = make_app(server, capsys, monkeypatch, start="T-1 SCR")
+    Fake.explore_fail = HOST_TIMEOUT  # what 0.9.0 crashed on: the host's own error object instead of a message
+
+    async def go():
+        async with app.run_test(size=(140, 45)) as pilot:
+            await settle(pilot, app)
+            await type_line(pilot, "Who invented it, and what else did they invent?")
+            await settle(pilot, app)
+            view = app.query_one(tui.AskView)
+            text = " ".join(log_of(view).split())
+            assert "longer than the server allows" in text and "Nothing was counted" in text, text
+            assert app.is_running
+            box = view.query_one(tui.Input)
+            assert not box.disabled and box.placeholder == tui.AskView.FOLLOW_UP  # ready for the next question
+            Fake.explore_fail = None
+            box.focus()
+            await pilot.press(*"Who invented it?", "enter")
+            await settle(pilot, app)
+            assert "Who invented it?" in log_of(view)
+
+    run(go())

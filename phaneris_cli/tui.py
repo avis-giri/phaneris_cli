@@ -800,7 +800,7 @@ class AskView(Vertical):
     def compose(self) -> ComposeResult:
         yield RichLog(wrap=True, markup=False)
         yield OptionList(id="cited")
-        yield Input(placeholder="Ask a follow-up, then Enter")
+        yield Input(placeholder=self.FOLLOW_UP)
 
     def on_mount(self):
         if self.scope:
@@ -846,12 +846,42 @@ class AskView(Vertical):
         if q and self.scope:
             self.send(q)
 
+    FOLLOW_UP = "Ask a follow-up, then Enter"
+
     def send(self, q):
         self.query_one(RichLog).write(Text("› " + q, style="bold"))
+        box = self.query_one(Input)
+        box.disabled = True  # one question at a time; the line below says it is being worked on
+        self._asked_at = time.monotonic()
+        self._clock = self.set_interval(1, self._tick)
+        self._tick()
         self.ask(q)
+
+    def _tick(self):
+        waited = int(time.monotonic() - getattr(self, "_asked_at", time.monotonic()))
+        self.query_one(Input).placeholder = f"Looking it up ... {waited} s  (a question can take up to about 45 s)"
+
+    def _answered(self):
+        clock = getattr(self, "_clock", None)
+        if clock is not None:
+            clock.stop()
+            self._clock = None
+        box = self.query_one(Input)
+        box.placeholder = self.FOLLOW_UP
+        box.disabled = False
+        box.focus()
 
     @work(thread=True)
     def ask(self, q):
+        try:
+            self._ask(q)
+        except Exception as e:  # noqa: BLE001  never a crash in the window: say what happened in the pane
+            log = self.query_one(RichLog)
+            self.app.call_from_thread(log.write, Text(f"The answer could not be shown ({type(e).__name__}). Try asking again.", style="red"))
+        finally:
+            self.app.call_from_thread(self._answered)
+
+    def _ask(self, q):
         from .main import cited, quota_line, strip_cites
 
         log = self.query_one(RichLog)
@@ -868,7 +898,7 @@ class AskView(Vertical):
                 hint = "Sign in again: leave with Ctrl-Q and run phaneris login."
             elif e.code == "not_your_disclosure":
                 hint = "Open one of yours, or ask the whole knowledge graph: /kg QUESTION in the bar (or Ctrl-G)."
-            self.app.call_from_thread(log.write, Text(f.message, style="red"))
+            self.app.call_from_thread(log.write, Text(str(f.message), style="red"))
             if hint:
                 self.app.call_from_thread(log.write, Text(hint, style="dim"))
             self.app.call_from_thread(self.app.refresh_status)

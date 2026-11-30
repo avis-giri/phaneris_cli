@@ -1294,3 +1294,25 @@ def test_graph_on_a_person_goes_two_links_out(server, capsys, monkeypatch):
 
     assert term.is_person({"kind": "record", "node": "inventor:5718883-2"}) and term.is_person({"kind": "record", "node": "author:X"})
     assert not term.is_person({"kind": "disclosure", "id": "T-1"}) and not term.is_person({"kind": "record", "node": "pat:1", "type": "patent"})
+
+
+# The hosting service (not Phaneris) answers a request that runs past its time limit with its own error page:
+# {"error": {"code": "504", "message": "An error occurred with your deployment"}}. 0.9.0 crashed on it.
+HOST_TIMEOUT = (504, {"error": {"code": "504", "message": "An error occurred with your deployment"}})
+
+
+def test_the_host_error_page_becomes_a_plain_message():
+    from phaneris_cli.api import error_text
+
+    message, code = error_text(504, HOST_TIMEOUT[1])
+    assert isinstance(message, str) and "longer than the server allows" in message and "Nothing was counted" in message
+    assert code == "host_error"
+    assert error_text(400, {"error": "Type a question."}) == ("Type a question.", None)
+    assert error_text(500, {})[0] == "The server answered 500." and error_text(502, "not json")[0].startswith("The server could not")
+
+
+def test_a_question_that_runs_too_long_says_so_on_the_command_line(server, capsys, monkeypatch):
+    signed(server, capsys, monkeypatch)
+    Fake.explore_fail = HOST_TIMEOUT
+    err = failed(capsys, "ask", "Who invented it, and what else did they invent?", "--disclosure", "T-1")
+    assert "Traceback" not in err and "longer than the server allows" in err and "Nothing was counted" in err, err
