@@ -112,7 +112,8 @@ def test_the_window_comes_first_and_says_how_to_ask():
                  "About T-000003", "Whole knowledge graph", "Questions: 8 of 10 free about disclosures, 4 of 5 whole graph, 0 bought",
                  "100 for $5", "Ctrl-B", "It is sent only when you choose it"):  # fmt: skip
         assert must in body, must
-    assert "watch" not in text().lower().replace("names news or watch", "")
+    # the removed what-changed feed (phaneris watch) stays out; support --watch is a different, current option
+    assert "watch" not in text().lower().replace("names news or watch", "").replace("--watch", "")
 
 
 def test_rel_and_the_question_messages_are_in_the_guide():

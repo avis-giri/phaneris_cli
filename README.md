@@ -122,6 +122,9 @@ Settings page.
 | `phaneris graph search TEXT [--disclosure ID]` | Records around your disclosure that match |
 | `phaneris graph record NODE [--disclosure ID]` | One record, with a short claim excerpt for a patent |
 | `phaneris graph related NODE [--disclosure ID]` | The records one step from it |
+| `phaneris ticket [list]` / `ticket new` / `ticket show PHX-42` | Your support tickets; report a problem; one ticket with its thread (see below) |
+| `phaneris notifications [--all] [--read-all]` | Replies and changes on your tickets |
+| `phaneris support USERNAME [--watch [S]]` | Admins: one person's errors, tickets, disclosures and activity (read only) |
 
 Every command takes `--json` for machine-readable output and `--no-color` for plain text. Color and the wordmark
 appear only on a terminal, never with `NO_COLOR` set; `PHANERIS_NO_ANIMATION=1` turns the animation off.
@@ -153,6 +156,7 @@ phaneris go "T-000003 WHY"     # the same, as one line
 | GRAPH | The knowledge graph as nodes and edges around it, on a braille canvas with a legend (`--depth 2`, `--json`). In the window: arrows pan, `+` `-` zoom, Tab selects, Enter re-centres, `e` expands, `f` filters, `d` brief | a disclosure or a record |
 | ASK | A conversation about it | anything |
 | PORT | Your office's board, ranked by deal chance, with a heat row of the nine metrics | your office |
+| TICKETS | Your open support tickets, or one ticket with its thread (`PHX-42` alone opens it too) | you, or a ticket key |
 | HELP | What applies to the subject | anything |
 
 Codes are case-insensitive. A name that matches several records gives a numbered list to choose from. A name that
@@ -277,6 +281,55 @@ read only, give full access back or suspend them. Every change asks for your pas
 them, one per line, with `--password-stdin`); they go with that request only and are never kept. People are named
 with their office, for example "Casey Rowe, Aldermoor University (casey)"; `--json` keeps every field. Run
 `phaneris guide admin` for the list of fields.
+
+## Support tickets
+
+Report a problem, follow it and reply from the terminal. You see the tickets you reported or take part in, in the
+office you are signed in to.
+
+```
+phaneris ticket new                                   asks for a title, category, priority and what happened
+phaneris ticket new --title "Report PDF is blank" --category bug --priority high --description "..."
+phaneris ticket new --title "..." --category data --description-stdin < notes.txt
+phaneris ticket                                       your open tickets (--all, --status resolved,closed, --sort created)
+phaneris ticket show PHX-42                           who is on it, the description, the thread in time order
+phaneris ticket comment PHX-42 "It happens on every disclosure"
+phaneris ticket follow PHX-42                         or unfollow
+phaneris ticket add PHX-42 casey
+phaneris ticket status PHX-42 closed                  close your own; reopen a resolved one with open
+phaneris notifications [--all] [--read-all]
+```
+
+Categories: bug, question, data, access, other. Priorities: low, normal (the default), high, urgent. Statuses:
+open, in_progress (or in-progress), waiting, resolved, closed. `@username` in a reply adds that person and tells
+them. Without a terminal, `ticket new` asks nothing and stops with what is missing. `TICKETS` (or `PHX-42`) shows the
+same in the window.
+
+Phaneris staff and admins signed in to the admin workspace (`phaneris login --office phaneris`) also work the queue:
+
+```
+phaneris ticket list --queue [--assignee me|none|NAME] [--priority urgent] [--search TEXT]
+phaneris ticket assign PHX-42 ada                     or --none
+phaneris ticket priority PHX-42 urgent
+phaneris ticket status PHX-42 in_progress --note "Looking at the scoring logs"
+```
+
+The server decides who may do what; when you may not, the command prints its answer.
+
+## The support view (admins)
+
+For Phaneris admins and staff in the admin workspace. It only reads, and the server records each time it is opened.
+
+```
+phaneris support --search aldermoor      people, with errors in 7 days and open tickets
+phaneris support casey                   one person
+phaneris support casey --watch [15]      refreshed in place every 5 (or 15) seconds until Ctrl-C
+```
+
+One person's view shows who they are, their errors over the last 7 days grouped by request with a count and the last
+time, their open tickets, their disclosures with each scoring job's status, stage and error, and their latest
+activity. No addresses, passwords or sign-ins are in it. Refreshes under `--watch` do not count as activity, so they
+never keep the sign-in alive. Run `phaneris guide support` for more.
 
 ## Settings
 

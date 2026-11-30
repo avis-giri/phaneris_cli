@@ -145,6 +145,18 @@ Admins (see: phaneris guide admin)
   admin office OFFICE          an office's defaults; add FIELD=VALUE to change them
   admin presets                presets; apply, save or delete one
 
+Support tickets (see: phaneris guide tickets, phaneris guide support)
+  ticket                       your open tickets; --all for every status, --queue for every ticket (staff)
+  ticket new                   report a problem; asks for the title and description if they are missing
+  ticket show PHX-42           one ticket: who is on it and the whole thread
+  ticket comment PHX-42 TEXT   reply; @username brings someone in
+  ticket follow PHX-42         be told about replies and changes (unfollow stops it)
+  ticket status PHX-42 STATUS  open, in_progress, waiting, resolved or closed, with --note
+  ticket assign PHX-42 NAME    admins; --none takes it off everyone. ticket priority PHX-42 high
+  ticket add PHX-42 NAME       add someone to the ticket
+  notifications                replies and changes on your tickets; --read-all marks them read
+  support USERNAME             admins: one person's errors, tickets, disclosures and activity
+
 Functions
   phaneris SUBJECT CODE   a screen, for example phaneris T-000003 SCR. See: phaneris guide subjects.
   go "SUBJECT CODE"     the same, as one quoted line (for scripts and aliases)
@@ -211,9 +223,10 @@ The codes:
   PORT   your office's board                                 phaneris PORT
   USAGE  your plan and limits, bought questions        phaneris USAGE
   USERS  admins: people, or one person                       phaneris casey USERS
+  TICKETS  your support tickets, or one ticket               phaneris PHX-42 TICKETS
   HELP   what applies to a subject                           phaneris T-000003 HELP
 
-DES, GRF and OWN apply to a disclosure or a record; SCR, WHY, CMP, HIST and REL to a disclosure; GRAPH to a disclosure or a record; CLS also to a class; PORT and USAGE to you and your office; USERS (admins only) to everyone, or one username.
+DES, GRF and OWN apply to a disclosure or a record; SCR, WHY, CMP, HIST and REL to a disclosure; GRAPH to a disclosure or a record; CLS also to a class; PORT and USAGE to you and your office; USERS (admins only) to everyone, or one username; TICKETS to your tickets, or one ticket key (PHX-42 alone opens it too).
 """,
     ),
     (
@@ -318,6 +331,55 @@ A person's limit is their own setting if there is one, otherwise their office's 
 """,
     ),
     (
+        "tickets",
+        "Support tickets",
+        """
+A ticket is how you tell Phaneris about a problem or ask for help: a bug, a question, wrong data, or access you need. Anyone signed in can open one, and you see the tickets you reported or take part in, in the office you are signed in to.
+
+  phaneris ticket new                         asks for a title, a category, a priority and what happened
+  phaneris ticket new --title "Report PDF is blank" --category bug --priority high --disclosure T-000003 --description "..."
+  phaneris ticket new --title "..." --category data --description-stdin < notes.txt
+  phaneris ticket                             your open tickets (--all for every status)
+  phaneris ticket list --status resolved,closed --sort created
+  phaneris ticket show PHX-42                 who is on it, the description, and the thread in time order
+  phaneris ticket comment PHX-42 "It happens on every disclosure"
+  phaneris ticket follow PHX-42               be told about replies and changes (unfollow stops it)
+  phaneris ticket add PHX-42 casey            add someone; they are told
+  phaneris ticket status PHX-42 closed        close your own ticket, or reopen a resolved one with open
+  phaneris notifications                      what is new on your tickets; --all shows read ones, --read-all marks them read
+  phaneris PHX-42 TICKETS                     the same ticket in the window (TICKETS alone: your open ones)
+
+Categories: bug, question, data, access, other. Priorities: low, normal (the default), high, urgent. Statuses: open, in_progress (in-progress works too), waiting (on the reporter), resolved, closed. Ticket keys look like PHX-42; the number alone works too.
+
+Writing @username in a reply adds that person to the ticket and tells them. Without a terminal (in a script), ticket new does not ask: give --title, --category and --description (or --description-stdin), or it stops with what is missing.
+
+Phaneris staff and admins signed in to the admin workspace (phaneris login --office phaneris) also see every ticket and move them along. The server decides who may do what and says so when you may not:
+  phaneris ticket list --queue --assignee none        every ticket no one has taken
+  phaneris ticket list --queue --assignee me --priority urgent
+  phaneris ticket assign PHX-42 ada                   or --none to take it off everyone
+  phaneris ticket priority PHX-42 urgent
+  phaneris ticket status PHX-42 in_progress --note "Looking at the scoring logs"
+
+Never put a password, a sign-in or a two-step code in a ticket. --json gives every field for scripts.
+""",
+    ),
+    (
+        "support",
+        "The support view (admins)",
+        """
+When someone reports a problem, the support view shows what Phaneris saw for that person, in one place. It is for Phaneris admins and staff signed in to the admin workspace (phaneris login --office phaneris), and it only reads. The server records each time it is opened.
+
+  phaneris support --search aldermoor         find the person: errors in 7 days and open tickets for each
+  phaneris support casey                      one person
+  phaneris support casey --watch              the same, refreshed in place every 5 seconds until Ctrl-C
+  phaneris support casey --watch 15           every 15 seconds
+
+One person's view has, in order: who they are (role, office, active or disabled, two-step on or off, last seen); their errors over the last 7 days, grouped by request and answer with a count and the last time each happened; their open tickets; their disclosures with the scoring job of each (its status, stage, attempts and any error); and their latest activity. Errors are grouped, not a log. Addresses, passwords and sign-ins are never in it.
+
+--watch refreshes without counting as activity, so it never keeps your sign-in alive on its own; the sign-in still ends after 10 minutes without a key. --json gives the whole view once, for scripts (--watch does not go with --json).
+""",
+    ),
+    (
         "usage",
         "Usage and limits",
         """
@@ -405,7 +467,7 @@ Settings: --server URL or PHANERIS_URL (default https://www.phaneris.co; https, 
   cannot be opened further           A cited record outside your disclosures' reach: its brief is shown; ask the
                                      whole knowledge graph (/kg) for more.
 
-phaneris doctor checks Python, the server, your sign-in and where it is kept. To report a problem, use the contact form on the website with the command and the message it printed; never include your password or sign-in.
+phaneris doctor checks Python, the server, your sign-in and where it is kept. To report a problem, run phaneris ticket new with the command and the message it printed (see phaneris guide tickets); never include your password or sign-in.
 """,
     ),
     (
@@ -455,6 +517,10 @@ ALIASES = {
     "help": "trouble",
     "troubleshooting": "trouble",
     "disk": "privacy",
+    "ticket": "tickets",
+    "notifications": "tickets",
+    "inbox": "tickets",
+    "support-view": "support",
 }
 for _code in ("scr", "why", "cmp", "grf", "own", "cls", "port", "hist"):
     ALIASES.setdefault(_code, "screens")
