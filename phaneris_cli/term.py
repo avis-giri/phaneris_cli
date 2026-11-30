@@ -527,6 +527,20 @@ def screen_des(ctx, subject):
     ctx.p(s.dim(f"Links: {r.get('links_out', 0)} out, {r.get('links_in', 0)} in.  Next: {subject['node']} GRF"))
 
 
+def _item(i):
+    """One item of a list field: a linked record as "#1 T-019328 (0.86)" (rank, id or name, score)."""
+    if not isinstance(i, dict):
+        return str(i)
+    who = next(
+        (i[k] for k in ("name", "title", "entity_name", "assignee", "label", "id", "patent_number", "nct_id") if i.get(k) not in (None, "")), None
+    )
+    if who is None:
+        return json.dumps(i, default=str)[:80]
+    rank = f"#{i['rank']} " if i.get("rank") is not None else ""
+    score = f" ({round(i['axis_value'], 2):g})" if isinstance(i.get("axis_value"), (int, float)) else ""
+    return f"{rank}{who}{score}"
+
+
 def _value(v):
     """A graph field as text: {value, status} records show their value, or say they are not available."""
     if isinstance(v, dict) and "status" in v:
@@ -536,8 +550,8 @@ def _value(v):
     if v in (None, "", [], {}):
         return None
     if isinstance(v, list):
-        return ", ".join(str(x) for x in v[:8]) + (f", and {len(v) - 8} more" if len(v) > 8 else "")
-    return v if isinstance(v, str) else json.dumps(v, default=str)
+        return ", ".join(_item(x) for x in v[:8]) + (f", and {len(v) - 8} more" if len(v) > 8 else "")
+    return v if isinstance(v, str) else _item(v) if isinstance(v, dict) else json.dumps(v, default=str)
 
 
 def _summary(ctx, subject):
