@@ -143,6 +143,94 @@ class ScreenView(VerticalScroll):
             self.app.open_tab(self.choices[int(event.option.id)][1])
 
 
+class ReauthScreen(ModalScreen):
+    """Confirm an admin change: what will happen, then the admin's password and two-step code. Neither is kept; they go
+    with that one request. Escape cancels."""
+
+    DEFAULT_CSS = (
+        "ReauthScreen { align: center middle; } ReauthScreen > Vertical { width: 64; height: auto; padding: 1 2; "
+        "border: round $accent; background: $panel; } ReauthScreen Input { margin: 1 0 0 0; }"
+    )
+    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+
+    def __init__(self, what):
+        super().__init__()
+        self.what = what
+
+    def compose(self) -> ComposeResult:
+        with Vertical():
+            yield Static(f"[b]{self.what}[/b]\nConfirm with your password and two-step code. Escape cancels.")
+            yield Input(placeholder="Password", password=True, id="pw")
+            yield Input(placeholder="Two-step code", password=True, id="code")
+
+    def on_mount(self):
+        self.query_one("#pw", Input).focus()
+
+    def on_input_submitted(self, event):
+        event.stop()
+        if event.input.id == "pw":
+            return self.query_one("#code", Input).focus()
+        pw, code = self.query_one("#pw", Input).value, self.query_one("#code", Input).value.strip()
+        self.dismiss({"password": pw, "code": code} if pw and code else None)
+
+    def action_cancel(self):
+        self.dismiss(None)
+
+
+class UsersView(ScreenView):
+    """USERS: the directory, or one person (NAME USERS). On a person: o signs them out everywhere, r makes them read
+    only, f gives full access back, x suspends them. Each change asks for the admin's password and code first."""
+
+    BINDINGS = [
+        Binding("o", "change('sign_out')", "Sign out"),
+        Binding("r", "change('read_only')", "Read only"),
+        Binding("f", "change('full')", "Full access"),
+        Binding("x", "change('suspend')", "Suspend"),
+    ]
+    WHAT = {
+        "sign_out": "Sign {who} out everywhere",
+        "read_only": "Make {who} read only",
+        "full": "Give {who} full access",
+        "suspend": "Suspend {who} (they are signed out at once)",
+    }
+
+    def action_graph(self):
+        self.app.notify("People have no graph.", severity="warning")
+
+    def action_change(self, kind):
+        subject, _, _ = term.parse(shlex.split(self.line))
+        if not subject:
+            return self.app.notify("Open one person first: NAME USERS", severity="warning")
+
+        def done(proof):
+            if proof:
+                self.apply(subject, kind, proof)
+
+        self.app.push_screen(ReauthScreen(self.WHAT[kind].format(who=subject)), done)
+
+    @work(thread=True, exclusive=True, group="change")
+    def apply(self, username, kind, proof):
+        from . import admin
+
+        try:
+            if kind == "sign_out":
+                r = admin.bulk(self.app.api, [username], "sign_out", proof)
+            elif kind == "suspend":
+                r = admin.bulk(self.app.api, [username], "suspend", proof)
+            else:
+                level = "read_only" if kind == "read_only" else None
+                admin.set_policy(self.app.api, username, {"access_level": level}, None, proof)
+                r = {"done": [username], "skipped": []}
+            message, severity = admin.bulk_text(r), "information"
+        except admin.AdminFail as e:
+            message, severity = e.message + (f" {e.hint}" if e.hint else ""), "error"
+        except ApiError as e:
+            message, severity = e.message, "error"
+        self.app.call_from_thread(self.app.notify, message, severity=severity)
+        self.api = CachedApi(self.app.api)  # read the person again, nothing cached
+        self.app.call_from_thread(self.redraw)
+
+
 class GuideView(VerticalScroll):
     """A topic of the guide shipped with this version (phaneris guide), or its list of topics. Reads nothing."""
 
@@ -1038,10 +1126,12 @@ HELP_TEXT = """\
 [b]In a map (GRF)[/b]   arrows move, Enter re-centres (one lookup), Backspace goes back,
   d shows the record's brief beside it, o opens it in a new tab.
 [b]On the board (PORT)[/b]   Enter opens the disclosure's scores.
+[b]People (USERS, admins)[/b]   NAME USERS opens one person: o signs them out, r read only, f full access,
+  x suspends; each asks for your password and two-step code.
 
 Codes: DES what it is · SCR scores · WHY what moves the score · CMP comparables · OWN timeline
        CLS class trends · GRF neighbourhood map · ASK a conversation · PORT office board
-       HIST score history · USAGE your plan and limits
+       HIST score history · USAGE your plan and limits · USERS people (admins)
 
 Press any key to close."""
 
@@ -1305,7 +1395,7 @@ class PhanerisApp(App):
             topic = line[len(":guide") :].strip()
             return self._add_tab(line, f"Guide {topic}".strip(), GuideView(topic), pane)
         subject, code, _ = term.parse(shlex.split(line))
-        views = {"PORT": BoardView, "GRF": Walker, "ASK": AskView, "REL": RelatedView, "GRAPH": GraphView}
+        views = {"PORT": BoardView, "GRF": Walker, "ASK": AskView, "REL": RelatedView, "GRAPH": GraphView, "USERS": UsersView}
         widget = views.get(code, ScreenView)(line)
         tab = self._add_tab(line, f"{subject} {code}".strip() if subject else code, widget, pane)
         self._related_beside(subject, code, pane, front=tab)
@@ -1313,7 +1403,7 @@ class PhanerisApp(App):
 
     def _related_beside(self, subject, code, pane=None, front=None):
         """A disclosure opened in the window gets its related knowledge graph as the next tab (once per disclosure)."""
-        if not subject or code in ("REL", "ASK", "PORT"):
+        if not subject or code in ("REL", "ASK", "PORT", "USERS"):
             return
         if self.ctx().role == "staff":  # developers: no automatic REL tab (they may open others' disclosures); type ID REL for it
             return

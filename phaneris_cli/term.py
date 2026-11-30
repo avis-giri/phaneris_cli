@@ -31,6 +31,7 @@ CODES = {
     "ASK": ("Ask about it (a conversation)", ("disclosure", "record", "none")),
     "PORT": ("My office's board, ranked by deal chance", ("none",)),
     "USAGE": ("My plan and limits: questions left, bought questions, when they open again", ("none",)),
+    "USERS": ("Admins: everyone's access, address and 30 days of use; NAME USERS for one person", ("none", "person")),
     "HELP": ("What applies here", ("disclosure", "record", "none")),
 }
 CPC_RX = re.compile(r"^[A-HY]\d{2}[A-Z](\s?\d{1,4}/\d{1,6})?$", re.I)
@@ -415,6 +416,10 @@ def run(ctx, tokens):
     opts["_code"] = code
     if opts.get("disclosure"):
         ctx.context = opts["disclosure"]
+    if code == "USERS":  # admins only: the subject is a username, not a disclosure or record
+        if ctx.role and ctx.role != "admin":
+            fail("USERS is for administrators.", "Ask an administrator for what you need.")
+        return SCREENS[code](ctx, {"kind": "person", "id": subject_text} if subject_text else {"kind": "none"})
     if code in ("PORT", "USAGE") and subject_text:
         fail(f"{code} is for your whole office; leave out the subject.", f"phaneris {code}")
     if code == "CLS" and CPC_RX.match(subject_text or ""):
@@ -1175,6 +1180,26 @@ def screen_usage(ctx, subject):
         ctx.p(line)
 
 
+def screen_users(ctx, subject):
+    """USERS: the people directory, or one person (NAME USERS), as phaneris admin users and admin user show them."""
+    from . import admin
+    from .main import fail
+
+    try:
+        if subject["kind"] == "person":
+            res = admin.person(ctx.api, subject["id"])
+            text = admin.person_text(ctx.s, res)
+        else:
+            res = admin.directory(ctx.api)
+            text = admin.directory_text(ctx.s, res)
+    except admin.AdminFail as e:
+        fail(e.message, e.hint)
+    if ctx.out.as_json:
+        return ctx.out.data(res)
+    for line in text.split("\n"):
+        ctx.p(line)
+
+
 SCREENS = {
     "DES": screen_des,
     "OWN": screen_own,
@@ -1189,6 +1214,7 @@ SCREENS = {
     "ASK": screen_ask,
     "PORT": screen_port,
     "USAGE": screen_usage,
+    "USERS": screen_users,
     "HELP": screen_help,
 }
 

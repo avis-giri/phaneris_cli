@@ -230,27 +230,34 @@ def directory_text(s, d):
     rows = []
     for r in d["people"]:
         u = r["usage_30d"]
-        status = r["status"] + (", near a limit" if r["near_limit"] else "")
+        access = r["status"] + (", near a limit" if r["near_limit"] else "") + ("" if r["two_step"] else ", no 2-step")
+        if r["overrides"]:
+            access += f", {len(r['overrides'])} own"
         rows.append(
             [
                 r.get("label") or r["display_name"],
                 r["username"],
-                status,
-                "on" if r["two_step"] else "off",
-                ago(r["last_active"]),
+                access,
+                (r["last_active"] or "never")[:10],
                 r["last_ip"] or "",
                 f"{u['disclosures']}/{u['disclosure_questions'] + u['graph_questions']}/{u['lookups']}",
-                str(len(r["overrides"])) if r["overrides"] else "",
             ]
         )
     pages = max(1, -(-d["total"] // d["page_size"]))
     lines = [s.dim(chips), ""]
     if rows:
         color = {2: lambda c: s.bad(c) if c.startswith(("suspended", "disabled", "expired")) else s.warn(c) if "read only" in c or "near" in c else c}
-        lines.append(s.table(rows, ["Person", "Username", "Access", "2-step", "Last active", "Address", "30d D/Q/L", "Own"], color, shrink=0))
+        lines.append(s.table(rows, ["Person", "Username", "Access", "Last active", "Address", "30d D/Q/L"], color, shrink=2))
     else:
         lines.append("No one matches.")
-    lines += ["", s.dim(f"{d['total']} people" + (f", page {d['page']} of {pages}" if pages > 1 else "") + ".  D/Q/L: disclosures, questions, lookups in 30 days.")]
+    lines += [
+        "",
+        s.dim(
+            f"{d['total']} {'person' if d['total'] == 1 else 'people'}"
+            + (f", page {d['page']} of {pages}" if pages > 1 else "")
+            + ".  D/Q/L: disclosures, questions, lookups in 30 days."
+        ),
+    ]
     return "\n".join(lines)
 
 
@@ -320,9 +327,7 @@ def person_text(s, p):
 
 
 def office_text(s, o):
-    rows = [
-        [k, show_value(meta["kind"], o["effective"][k]["value"]), SOURCE.get(o["effective"][k]["source"], "")] for k, meta in o["fields"].items()
-    ]
+    rows = [[k, show_value(meta["kind"], o["effective"][k]["value"]), SOURCE.get(o["effective"][k]["source"], "")] for k, meta in o["fields"].items()]
     head = f"{o['office']}: defaults for everyone working here ({o['people']} people have worked here)"
     return head + "\n" + s.table(rows, ["Field", "Value", "From"], {2: lambda c: s.accent(c) if c.startswith("office") else s.dim(c)})
 
