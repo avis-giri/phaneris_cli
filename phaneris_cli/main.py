@@ -17,6 +17,7 @@ import webbrowser
 from urllib.parse import quote
 
 from . import __version__, store
+from . import admin as admin_view
 from . import usage as usage_view
 from .api import Api, ApiError
 from .style import Style, pct
@@ -60,6 +61,14 @@ Knowledge graph (Phaneron)
   graph search TEXT --disclosure ID    records around your disclosure that match
   graph record NODE --disclosure ID    one record and what it links to
   graph related NODE --disclosure ID   the records one step from it
+
+Admins (signed in to the Phaneris Admin workspace; changes ask for your password and two-step code)
+  admin users [--search T] [--filter F,F] [--sort KEY]   everyone, with access, address and 30 days of use
+  admin user NAME [--history]                            one person: limits and where each comes from, sign-ins
+  admin set NAME [NAME...] FIELD=VALUE... [--preset P]   limits for one person or many (VALUE default clears it)
+  admin signout NAME [NAME...] [--session KIND:ID]       end every sign-in, or one
+  admin office OFFICE [FIELD=VALUE...]                   an office's defaults, shown or changed
+  admin presets [apply P NAME... | save P FIELD=VALUE... | delete P]
 
 Functions: phaneris <SUBJECT> <CODE>, or phaneris go "<SUBJECT> <CODE>"
   A subject is a disclosure id, a patent number (US 8916381), a "person or owner", a patent class (A61K),
@@ -803,6 +812,87 @@ def cmd_buy(args, out):
 # ------------------------------------------------------------------ knowledge graph lookups
 
 
+# ------------------------------------------------------------------ admin: people and their limits
+
+
+def cmd_admin(args, out):
+    """Admins only; the server refuses everyone else. Writes carry the admin's password and code for that request."""
+    api = signed_in(args)
+    s = out.s
+    try:
+        _admin(api, args, out, s)
+    except admin_view.AdminFail as e:
+        raise Fail(e.message, e.hint) from None
+    except ApiError as e:
+        raise explain(e) from None
+
+
+def _admin(api, args, out, s):
+    a = args.admin_action
+    if a == "users":
+        filters = [f.strip() for f in (args.filter or "").split(",") if f.strip()]
+        d = admin_view.directory(api, args.search, filters, args.sort, args.page)
+        return out.data(d, lambda: print(admin_view.directory_text(s, d)))
+    if a == "user":
+        if args.history:
+            h = admin_view.history(api, args.name, args.page)
+            lines = [x for e in h["events"] for x in admin_view.event_line(e)]
+            more = f"\nMore: phaneris admin user {args.name} --history --page {h['page'] + 1}" if h["more"] else ""
+            return out.data(h, "\n".join(lines or ["Nothing recorded."]) + more)
+        p = admin_view.person(api, args.name)
+        return out.data(p, lambda: print(admin_view.person_text(s, p)))
+    if a == "set":
+        names = [w for w in args.items if "=" not in w]
+        fields = admin_view.parse_assignments([w for w in args.items if "=" in w], args.reset)
+        if not names:
+            fail("name at least one person.", "phaneris admin set NAME FIELD=VALUE")
+        if not fields and not args.preset and args.note is None:
+            fail("nothing to change.", "Give FIELD=VALUE, --reset FIELD, --preset NAME or --note TEXT.")
+        reauth = admin_view.proof(args.password_stdin)
+        if len(names) == 1 and not args.preset:
+            r = admin_view.set_policy(api, names[0], fields, args.note, reauth)
+            label = admin_view.who(r["person"]["profile"].get("label"), names[0])
+            return out.data(r, f"Saved for {label}. It applies from their next request.")
+        if args.preset and fields:
+            fail("give a preset or FIELD=VALUE for several people, not both.")
+        r = admin_view.bulk(api, names, "apply", reauth, fields=fields or None, preset=args.preset)
+        return out.data(r, admin_view.bulk_text(r))
+    if a == "signout":
+        reauth = admin_view.proof(args.password_stdin)
+        if args.session:
+            if len(args.names) != 1 or ":" not in args.session:
+                fail("--session takes one person and KIND:ID.", "See the sign-ins with: phaneris admin user NAME")
+            kind, sid = args.session.split(":", 1)
+            admin_view.end_sign_in(api, args.names[0], kind, sid, reauth)
+            return out.data({"ended": args.session}, "That sign-in has ended.")
+        r = admin_view.bulk(api, args.names, "sign_out", reauth)
+        return out.data(r, admin_view.bulk_text(r))
+    if a == "office":
+        fields = admin_view.parse_assignments(args.items, args.reset)
+        if fields:
+            reauth = admin_view.proof(args.password_stdin)
+            admin_view.set_office(api, args.office, fields, reauth)
+        o = admin_view.office(api, args.office)
+        return out.data(o, lambda: print(("Saved.\n" if fields else "") + admin_view.office_text(s, o)))
+    if a == "presets":
+        words = list(args.items)
+        verb = words.pop(0) if words else "list"
+        if verb == "list":
+            d = admin_view.presets(api)
+            return out.data(d, lambda: print(admin_view.presets_text(s, d)))
+        if verb == "apply" and len(words) >= 2:
+            r = admin_view.bulk(api, words[1:], "apply", admin_view.proof(args.password_stdin), preset=words[0])
+            return out.data(r, admin_view.bulk_text(r))
+        if verb == "save" and words:
+            fields = admin_view.parse_assignments(words[1:])
+            r = admin_view.save_preset(api, words[0], fields, args.description, admin_view.proof(args.password_stdin))
+            return out.data(r, f"Saved the {r['name']} preset.")
+        if verb == "delete" and len(words) == 1:
+            admin_view.delete_preset(api, words[0], admin_view.proof(args.password_stdin))
+            return out.data({"deleted": words[0]}, f"Deleted the {words[0]} preset. People it was applied to keep their limits.")
+        fail("use: presets [list | apply PRESET NAME... | save PRESET FIELD=VALUE... | delete PRESET]")
+
+
 def graph_query(api, args, **params):
     """Lookups reach what a disclosure connects to. Admins may leave the disclosure out to read the whole graph."""
     ident = args.disclosure
@@ -943,6 +1033,40 @@ def build_parser():
     s.add_argument("target", metavar="TEXT_OR_RECORD")
     s.add_argument("--disclosure", metavar="ID", help="one of your disclosures (default: the last one you used; admins may leave it out)")
     s.set_defaults(fn=cmd_graph)
+
+    s = sub.add_parser("admin", help="admins: people, their limits, sign-ins, office defaults and presets")
+    asub = s.add_subparsers(dest="admin_action", required=True)
+    u = asub.add_parser("users", help="everyone, with access, address and 30 days of use")
+    u.add_argument("--search", default="", help="name, username, office or address")
+    u.add_argument("--filter", help="comma-separated: " + ", ".join(admin_view.FILTERS))
+    u.add_argument("--sort", choices=("name", "role", "last_active", "disclosures", "questions"), default="name")
+    u.add_argument("--page", type=int, default=1)
+    u = asub.add_parser("user", help="one person: limits, sign-ins, addresses and activity")
+    u.add_argument("name")
+    u.add_argument("--history", action="store_true", help="the full history, newest first")
+    u.add_argument("--page", type=int, default=1)
+    u = asub.add_parser("set", help="limits for one person or many: NAME... FIELD=VALUE...")
+    u.add_argument("items", nargs="+", metavar="NAME_OR_FIELD=VALUE")
+    u.add_argument("--reset", action="append", metavar="FIELD", help="clear a field so the office or site default applies")
+    u.add_argument("--preset", help="apply a preset")
+    u.add_argument("--note", help="why, kept with the account for admins")
+    u = asub.add_parser("signout", help="end every sign-in of these people, or one with --session")
+    u.add_argument("names", nargs="+")
+    u.add_argument("--session", metavar="KIND:ID", help="one sign-in, as listed by: phaneris admin user NAME")
+    u = asub.add_parser("office", help="an office's defaults, shown or changed")
+    u.add_argument("office")
+    u.add_argument("items", nargs="*", metavar="FIELD=VALUE")
+    u.add_argument("--reset", action="append", metavar="FIELD")
+    u = asub.add_parser("presets", help="list, apply, save or delete presets")
+    u.add_argument("items", nargs="*")
+    u.add_argument("--description", default="")
+    for name in ("set", "signout", "office", "presets"):
+        asub.choices[name].add_argument(
+            "--password-stdin", action="store_true", help="read your password, then your two-step code, from standard input"
+        )
+    for name in ("users", "user"):
+        asub.choices[name].set_defaults(password_stdin=False)
+    s.set_defaults(fn=cmd_admin)
     return p
 
 
@@ -962,6 +1086,7 @@ SUBCOMMANDS = (
     "usage",
     "buy",
     "graph",
+    "admin",
     "guide",
     "go",
     "config",
