@@ -1257,8 +1257,8 @@ def test_out_of_reach_hints_read_plainly(server, capsys, monkeypatch):
 def test_graph_in_line_mode_draws_and_gives_json(server, capsys, monkeypatch):
     signed(server, capsys, monkeypatch)
     out = run(capsys, "T-1", "GRAPH")
-    assert "GRAPH  Test one  T-1  5 records, 5 links, one link out" in out and "disclosure 1" in out and "patent 2" in out and "--depth 2" in out
-    assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1] == {"node": "T-1", "depth": "1", "disclosure": "T-1"}
+    assert "GRAPH  Test one  T-1  5 records, 5 links, two links out" in out and "disclosure 1" in out and "patent 2" in out and "--depth 1" in out
+    assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1] == {"node": "T-1", "depth": "2", "disclosure": "T-1"}
     data = json.loads(run(capsys, "--json", "inv:a", "GRAPH", "--depth", "2"))
     assert data["center"] == "inv:a" and {"nodes", "edges"} <= set(data)
     assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1] == {"node": "inv:a", "depth": "2", "disclosure": "T-1"}  # bounded
@@ -1288,8 +1288,8 @@ def test_graph_on_a_person_goes_two_links_out(server, capsys, monkeypatch):
     assert sent[-1] == {"node": "inv:a", "depth": "2", "disclosure": "T-1"} and len(sent) == 1
     run(capsys, "Ada Shared", "GRAPH", "--depth", "1")  # asked for one: one
     assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1]["depth"] == "1"
-    run(capsys, "pat:2", "GRAPH")  # anything else: one link out
-    assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1]["depth"] == "1"
+    run(capsys, "pat:2", "GRAPH")  # anything else: two links out too, the same reach as GRF
+    assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1]["depth"] == "2"
     from phaneris_cli import term
 
     assert term.is_person({"kind": "record", "node": "inventor:5718883-2"}) and term.is_person({"kind": "record", "node": "author:X"})

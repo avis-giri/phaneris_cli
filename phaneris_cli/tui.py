@@ -392,6 +392,7 @@ class GraphView(Vertical, can_focus=True):
         Binding("0", "reset", show=False), Binding("tab", "cycle(1)", priority=True, show=False),
         Binding("shift+tab", "cycle(-1)", priority=True, show=False), Binding("enter", "recentre", show=False),
         Binding("e", "expand", "Expand"), Binding("f", "filter", "Filter"), Binding("l", "labels", "Labels"),
+        Binding("t", "depth", "1 or 2 links"),
         Binding("d", "brief", "Brief"), Binding("o", "open('OWN')", show=False), Binding("c", "open('CLS')", show=False),
         Binding("s", "open('SCR')", show=False),
     ] + [Binding(str(i), f"toggle_kind({i})", show=False) for i in range(1, 10)]  # fmt: skip
@@ -402,6 +403,7 @@ class GraphView(Vertical, can_focus=True):
         self.sub, self.pos, self.at, self.selected = None, {}, {}, None
         self.view = graphview.View()
         self.labels, self.hidden, self.filtering = True, set(), False
+        self.depth, self.centre_node = None, None  # t switches one or two links out; centre_node: after a re-centre
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="canvas-row"):
@@ -437,7 +439,8 @@ class GraphView(Vertical, can_focus=True):
                     subject = {"kind": "record", "node": node, "name": node, "type": "person" if kind == "person" else kind}
                 if subject["kind"] == "disclosure":
                     self.disclosure = self.disclosure or subject["id"]
-                sub = term.subgraph(ctx, subject, opts.get("depth"))
+                sub = term.subgraph(ctx, subject, self.depth or opts.get("depth"))
+                self.centre_node = node
             self.disclosure = self.disclosure or ctx.context
         except ApiError as e:
             f = explain(e)
@@ -472,14 +475,17 @@ class GraphView(Vertical, can_focus=True):
 
     def info(self, theme):
         s = Style(color=True, theme=theme, truecolor=True)
-        legend = term.graph_footer(s, self.sub, self.hidden)
+        legend = term.graph_footer(s, self.sub, self.hidden, numbered=True)
         n = self.node(self.selected)
         sel = f"{n['label']}  ({n['kind']}, {n['id']}, {n.get('degree', 0)} links)" if n else ""
         if self.cited is None:
             sel = f"{term.depth_words(self.sub.get('depth', 1)).capitalize()} from {self.sub.get('center')}.  {sel}"
         else:
             sel = f"The records the answer cited and their links.  {sel}"
-        keys = "arrows pan  + - zoom  0 reset  Tab next  Enter re-centre  e expand  f filter  l labels  d brief  o c s open"
+        keys = (
+            "t one or two links  1-9 show or hide a kind  arrows pan  + - zoom  0 reset  Tab next  Enter re-centre  "
+            "e expand  l labels  d brief  o c s open"
+        )
         return Text.from_ansi(f"{legend}\n{s.bold(sel)}\n{s.dim(keys)}")
 
     def node(self, ident):
@@ -541,8 +547,17 @@ class GraphView(Vertical, can_focus=True):
                                       f" {kind} ({n})"))  # fmt: skip
         self.query_one("#side", Static).update(Text("\n").join(rows))
 
-    def action_toggle_kind(self, number):
-        if not self.filtering or not self.sub:
+    def action_depth(self):
+        """One or two links out from the same centre: one is the record and what links to it directly; two adds what those
+        link to (a disclosure's inventors, authors, trials and grants sit on the second)."""
+        if self.cited is not None or not self.sub:
+            return  # an answer's graph is its cited records and their links, not a depth
+        self.depth = 1 if str(self.sub.get("depth", 2)) == "2" else 2
+        self._message(f"Loading {term.depth_words(self.depth)}")
+        self.load(self.centre_node)
+
+    def action_toggle_kind(self, number):  # the legend numbers each kind; no need to open the list first
+        if not self.sub:
             return
         kinds = [k for k, _, _ in graphview.legend(self.sub, self.hidden)]
         if 1 <= int(number) <= len(kinds):

@@ -240,10 +240,10 @@ HIST. Every kept version of a disclosure's score: when it was scored, the deal c
         "graph",
         "The knowledge graph view",
         """
-GRAPH draws the knowledge graph around a disclosure, a person, a patent or any record as nodes and edges: each record is a coloured mark by kind (a star for the disclosure, diamonds for patents, dots for people, squares for owners, triangles for classes, crosses for trials, open diamonds for grants, open squares for papers), each link a line of braille dots. The layout is the same every time for the same records, with the subject at the centre. It shows one link out from the subject, or two for a person (an inventor or author), and the header says which. The legend under it counts each kind.
+GRAPH draws the knowledge graph around a disclosure, a person, a patent or any record as nodes and edges: each record is a coloured mark by kind (a star for the disclosure, diamonds for patents, dots for people, squares for owners, triangles for classes, crosses for trials, open diamonds for grants, open squares for papers), each link a line of braille dots. The layout is the same every time for the same records, with the subject at the centre. It shows two links out from the subject, the same reach as GRF, so a disclosure's inventors, authors, trials and grants appear with its patents and owners; the header says which. In the window, t switches between one and two links out, and the legend numbers each kind: press its number to show or hide it.
 
-  phaneris T-000003 GRAPH              one link out, drawn once in the terminal
-  phaneris "Carl H. June" GRAPH        a person: two links out (one is often only their own patents)
+  phaneris T-000003 GRAPH              two links out, drawn once in the terminal (--depth 1 for one)
+  phaneris "Carl H. June" GRAPH        a person: their patents, co-inventors and owners
   phaneris T-000003 GRAPH --depth 2    choose: --depth 1 or --depth 2
   phaneris --json T-000003 GRAPH        the nodes and edges as data
 

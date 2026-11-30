@@ -1090,12 +1090,13 @@ def depth_words(depth):
 
 
 def subgraph(ctx, subject, depth=None, limit=None):
-    """The subject's neighbourhood as nodes and edges, within the reach every lookup has: one link out, or two for a
-    person, unless a depth is given. A disclosure scored after the data import has no record of its own in the graph:
-    its related records stand in for it."""
+    """The subject's neighbourhood as nodes and edges, within the reach every lookup has: two links out unless a depth
+    is given, the same reach as GRF (one link out from a disclosure is only its patents and owner; its inventors,
+    authors, trials and grants sit on the second). A disclosure scored after the data import has no record of its own in
+    the graph: its related records stand in for it."""
     node = subject.get("id") if subject["kind"] == "disclosure" else subject.get("node")
     if depth is None:
-        depth = 2 if is_person(subject) else 1
+        depth = 2
     params = {"node": node, "depth": 2 if str(depth) == "2" else 1, "_bounded": True}
     if limit:
         params["limit"] = limit
@@ -1122,13 +1123,14 @@ def subgraph_of(ctx, ids, disclosure=None, limit=None):
     return sub
 
 
-def graph_footer(s, sub, hidden=()):
+def graph_footer(s, sub, hidden=(), numbered=False):
+    """The legend: each kind with its mark and count; numbered in the window, where the number shows or hides it."""
     from . import graphview
 
     parts = []
-    for kind, n, off in graphview.legend(sub, hidden):
+    for i, (kind, n, off) in enumerate(graphview.legend(sub, hidden), 1):
         glyph = graphview.GLYPH[kind] if s.color else graphview.PLAIN_GLYPH[kind]
-        text = f"{glyph} {kind} {n}" + (" (hidden)" if off else "")
+        text = (f"{i} " if numbered else "") + f"{glyph} {kind} {n}" + (" (hidden)" if off else "")
         parts.append(s.rgb(graphview.kind_rgb(s.theme, kind), text) if s.color else text)
     line = "  ".join(parts)
     if sub.get("truncated"):

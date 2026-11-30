@@ -577,7 +577,7 @@ def test_a_disclosure_opens_with_its_related_graph_beside_it(server, capsys, mon
             tree.move_cursor(people.children[0])
             await pilot.press("g")  # the node-link graph, still around T-1
             await settle(pilot, app)
-            assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1] == {"node": "inv:a", "depth": "1", "disclosure": "T-1"}
+            assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1] == {"node": "inv:a", "depth": "2", "disclosure": "T-1"}
 
     run(go())
 
@@ -609,6 +609,17 @@ def test_graph_view_keys(server, capsys, monkeypatch):  # noqa: F811
             await pilot.press("e")  # expand: merged, existing positions kept
             await settle(pilot, app)
             assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1] == {"node": "inv:a", "depth": "1", "disclosure": "T-1"}
+            g.selected = g.sub["center"]
+            await pilot.press("t")  # one link out from the same centre, then two again
+            await settle(pilot, app)
+            assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1]["depth"] == "1" and str(g.sub.get("depth")) == "1"
+            await pilot.press("t")
+            await settle(pilot, app)
+            assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1]["depth"] == "2"
+            hidden = set(g.hidden)
+            await pilot.press("2")  # a number shows or hides a kind straight away, no list needed
+            assert g.hidden != hidden and "1 " in str(g.query_one("#info").render())
+            g.selected = "inv:a"
             await pilot.press("o")  # its timeline, around T-1
             await settle(pilot, app)
             assert any(str(t.label).startswith("inv:a OWN") for t in app.pane().tabs.query("Tab"))
@@ -675,7 +686,7 @@ def test_g_opens_the_graph_from_the_welcome_pane_and_a_screen(server, capsys, mo
             app.query(tui.ScreenView).last().focus()
             await pilot.press("g")
             await settle(pilot, app)
-            assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1] == {"node": "inv:a", "depth": "1", "disclosure": "T-1"}
+            assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1] == {"node": "inv:a", "depth": "2", "disclosure": "T-1"}
 
     run(go())
 
