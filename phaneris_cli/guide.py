@@ -52,7 +52,7 @@ Limits:
   After the free ones, both kinds              bought questions: 100 for $5
   Knowledge graph lookups                      300 an hour
   New disclosures scored                       25 a day
-  Sign-in                                      ends after 2 minutes without use; a terminal sign-in lasts at most 30 days
+  Sign-in                                      ends after 10 minutes without use; a terminal sign-in lasts at most 30 days
 
 More: every topic is listed by phaneris guide; phaneris guide --search WORD finds a word. The website has a short page and the full reference: """
         + DOCS
@@ -157,7 +157,7 @@ What the terminal keeps is a separate sign-in, not your password. It lasts 30 da
 
 Sessions: see and end your sign-ins on the console's Settings page; administrators can end anyone's on Users. If you lose a computer, end its sign-in there. If your account is disabled, its sign-ins stop at once. phaneris logout ends this one.
 
-Idle sign-out: a sign-in not used for 2 minutes ends, in the console and here, and the next command says so; run phaneris login again. The limit comes from the service, so the console and the terminal always agree. The command bar and full-screen mode lock themselves at the limit: they clear the screen, end the sign-in and say why.
+Idle sign-out: a sign-in not used for 10 minutes ends, in the console and here, and the next command says so; run phaneris login again. The limit comes from the service, so the console and the terminal always agree. The command bar and full-screen mode lock themselves at the limit: they clear the screen, end the sign-in and say why.
 
 Two-step sign-in: if your account uses an authenticator app (required for administrators), phaneris login asks for the 6-digit code after the password; scripts pass it with --code. A recovery code works in its place, once. Set it up on the console's Settings page.
 
@@ -283,7 +283,7 @@ phaneris usage (or USAGE in the bar, or F2 in the window) shows your plan and ev
   Bought questions                       used after the free ones, for both kinds: 100 for $5. They do not expire.
   Knowledge graph lookups                300 an hour (2,000 for administrators).
   New disclosures scored                 25 a day.
-  Sign-in                                ends after 2 minutes without use; a terminal sign-in lasts at most 30 days.
+  Sign-in                                ends after 10 minutes without use; a terminal sign-in lasts at most 30 days.
   Administrators                         no limit on questions.
 
 A question the answer service could not answer is not counted. When 80% of a kind of free question is used, and when it is used up, a short notice says so after each answer, on the welcome pane and in the console's question panel.

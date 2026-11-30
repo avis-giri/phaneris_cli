@@ -135,5 +135,5 @@ def test_the_first_topic_mirrors_the_short_web_page():
     assert [body.index(x) for x in order] == sorted(body.index(x) for x in order)
     things = body.split("Ten things to know:")[1].split("Limits:")[0]
     assert len([line for line in things.splitlines() if line.startswith("  ")]) == 10
-    for fact in ("10 in any 12 hours", "5 free in total", "100 for $5", "300 an hour", "25 a day", "2 minutes", "30 days", "terminal-reference"):
+    for fact in ("10 in any 12 hours", "5 free in total", "100 for $5", "300 an hour", "25 a day", "10 minutes", "30 days", "terminal-reference"):
         assert fact in body, fact

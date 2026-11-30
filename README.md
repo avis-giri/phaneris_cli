@@ -88,8 +88,8 @@ anyone's on Users.
 If your account has two-step sign-in on (admins must), `phaneris login` asks for the 6-digit code from your
 authenticator app after the password; a recovery code works too. Scripts pass it with `--code`.
 
-A sign-in ends after **2 minutes without use** (the server's limit, the same as the console). The next command then
-says "Signed out after 2 minutes without use" and forgets the old sign-in; run `phaneris login` again. The command
+A sign-in ends after **10 minutes without use** (the server's limit, the same as the console). The next command then
+says "Signed out after 10 minutes without use" and forgets the old sign-in; run `phaneris login` again. The command
 bar and full-screen mode watch the keyboard too: at the limit they clear the screen, end the sign-in on the server
 and say why. The sign-in also ends at 30 days, when you change your password, or when you end it on the console's
 Settings page.
@@ -233,7 +233,7 @@ Usage and limits page.
 | Bought questions | used after the free ones, for both kinds: 100 for $5; they do not expire |
 | Knowledge graph lookups | 300 an hour (2,000 for administrators) |
 | New disclosures scored | 25 a day |
-| Sign-in | ends after 2 minutes without use; terminal sign-ins last at most 30 days |
+| Sign-in | ends after 10 minutes without use; terminal sign-ins last at most 30 days |
 | Administrators | no limit on questions |
 
 At 80% of a kind of free question, and when it is used up, a short notice says so after each answer. `phaneris buy`
