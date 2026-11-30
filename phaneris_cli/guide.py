@@ -312,7 +312,7 @@ Then phaneris tui (or phaneris tui T-000003 SCR); with the extra installed, phan
 
 In a map (GRF): arrows move, Enter re-centres (one lookup), Backspace goes back, d shows the record's brief beside it, o opens it in a tab. On the board (PORT): Enter opens the disclosure's scores. In an answer: Enter opens a cited record, g its map. :guide opens this guide in a pane.
 
-Layouts are kept in ~/.config/phaneris/layouts.json (only you can read it); "default" opens by itself. After the service's idle limit (2 minutes) without a key, the window clears, the sign-in ends and you sign in again; see phaneris guide signin. The status line refreshes every minute without counting as activity.
+Layouts are kept in ~/.config/phaneris/layouts.json (only you can read it); "default" opens by itself. After the service's idle limit (10 minutes) without a key, the window clears, the sign-in ends and you sign in again; see phaneris guide signin. The status line refreshes every minute without counting as activity.
 """,
     ),
     (
