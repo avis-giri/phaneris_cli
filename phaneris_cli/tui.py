@@ -231,6 +231,13 @@ class UsersView(ScreenView):
         self.app.call_from_thread(self.redraw)
 
 
+class TicketsView(ScreenView):
+    """TICKETS: my open tickets, or one ticket with its thread (PHX-42 TICKETS). Read here; reply with the command line."""
+
+    def action_graph(self):
+        self.app.notify("Tickets have no graph.", severity="warning")
+
+
 class GuideView(VerticalScroll):
     """A topic of the guide shipped with this version (phaneris guide), or its list of topics. Reads nothing."""
 
@@ -1128,10 +1135,12 @@ HELP_TEXT = """\
 [b]On the board (PORT)[/b]   Enter opens the disclosure's scores.
 [b]People (USERS, admins)[/b]   NAME USERS opens one person: o signs them out, r read only, f full access,
   x suspends; each asks for your password and two-step code.
+[b]Tickets (TICKETS)[/b]   your open tickets; PHX-42 opens one with its thread. Reply with phaneris ticket comment.
 
 Codes: DES what it is · SCR scores · WHY what moves the score · CMP comparables · OWN timeline
        CLS class trends · GRF neighbourhood map · ASK a conversation · PORT office board
        HIST score history · USAGE your plan and limits · USERS people (admins)
+       TICKETS your support tickets
 
 Press any key to close."""
 
@@ -1394,8 +1403,10 @@ class PhanerisApp(App):
         if line.startswith(":guide"):
             topic = line[len(":guide") :].strip()
             return self._add_tab(line, f"Guide {topic}".strip(), GuideView(topic), pane)
-        subject, code, _ = term.parse(shlex.split(line))
-        views = {"PORT": BoardView, "GRF": Walker, "ASK": AskView, "REL": RelatedView, "GRAPH": GraphView, "USERS": UsersView}
+        subject, code, opts = term.parse(shlex.split(line))
+        if opts.get("_default_code") and term.TICKET_RX.match(subject):  # PHX-42 alone: the ticket
+            code = "TICKETS"
+        views = {"PORT": BoardView, "GRF": Walker, "ASK": AskView, "REL": RelatedView, "GRAPH": GraphView, "USERS": UsersView, "TICKETS": TicketsView}
         widget = views.get(code, ScreenView)(line)
         tab = self._add_tab(line, f"{subject} {code}".strip() if subject else code, widget, pane)
         self._related_beside(subject, code, pane, front=tab)
@@ -1403,7 +1414,7 @@ class PhanerisApp(App):
 
     def _related_beside(self, subject, code, pane=None, front=None):
         """A disclosure opened in the window gets its related knowledge graph as the next tab (once per disclosure)."""
-        if not subject or code in ("REL", "ASK", "PORT", "USERS"):
+        if not subject or code in ("REL", "ASK", "PORT", "USERS", "TICKETS"):
             return
         if self.ctx().role == "staff":  # developers: no automatic REL tab (they may open others' disclosures); type ID REL for it
             return

@@ -18,6 +18,7 @@ from urllib.parse import quote
 
 from . import __version__, store
 from . import admin as admin_view
+from . import tickets as tickets_view
 from . import usage as usage_view
 from .api import Api, ApiError
 from .style import Style, pct
@@ -69,6 +70,19 @@ Admins (signed in to the Phaneris Admin workspace; changes ask for your password
   admin signout NAME [NAME...] [--session KIND:ID]       end every sign-in, or one
   admin office OFFICE [FIELD=VALUE...]                   an office's defaults, shown or changed
   admin presets [apply P NAME... | save P FIELD=VALUE... | delete P]
+
+Support tickets
+  ticket [list] [--all] [--status S,S] [--queue]   your tickets (--queue: every ticket, Phaneris staff)
+  ticket new [--title T] [--category C]            report a problem; asks for what is missing
+  ticket show PHX-42                               who is on it and the whole thread
+  ticket comment PHX-42 TEXT                       reply (@username brings someone in)
+  ticket follow|unfollow PHX-42                    be told about replies and changes, or stop
+  ticket status PHX-42 STATUS [--note T]           open, in_progress, waiting, resolved, closed
+  ticket assign PHX-42 NAME|--none                 admins; also: ticket priority PHX-42 P
+  ticket add PHX-42 NAME                           add someone to the ticket
+  notifications [--all] [--read-all]               replies and changes on your tickets
+  support USERNAME [--watch [S]]                   admins: one person's errors, tickets, disclosures, activity
+  support --search TEXT                            admins: find the person first
 
 Functions: phaneris <SUBJECT> <CODE>, or phaneris go "<SUBJECT> <CODE>"
   A subject is a disclosure id, a patent number (US 8916381), a "person or owner", a patent class (A61K),
@@ -893,6 +907,155 @@ def _admin(api, args, out, s):
         fail("use: presets [list | apply PRESET NAME... | save PRESET FIELD=VALUE... | delete PRESET]")
 
 
+# ------------------------------------------------------------------ support tickets
+
+
+def ticket_errors(fn):
+    def run(args, out):
+        try:
+            fn(args, out)
+        except tickets_view.TicketFail as e:
+            raise Fail(e.message, e.hint) from None
+        except ApiError as e:
+            raise explain(e) from None
+
+    return run
+
+
+def ask_line(label, default=None):
+    """One answer typed at the terminal; Enter takes the default."""
+    try:
+        text = input(f"{label}{f' [{default}]' if default else ''}: ").strip()
+    except EOFError:
+        text = ""
+    return text or default or ""
+
+
+def ask_lines(label):
+    """Several lines typed at the terminal, ended by an empty line."""
+    print(f"{label} (end with an empty line):")
+    lines = []
+    while True:
+        try:
+            line = input()
+        except EOFError:
+            break
+        if not line.strip():
+            break
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
+def _choice(text, allowed, what):
+    t = (text or "").strip().lower()
+    if t not in allowed:
+        fail(f"'{text}' is not a {what}.", "One of: " + ", ".join(allowed))
+    return t
+
+
+@ticket_errors
+def cmd_ticket(args, out):
+    api = signed_in(args)
+    s = out.s
+    a = args.ticket_action
+    if a == "list":
+        status = None if args.all else (args.status or ",".join(tickets_view.OPEN))
+        if status:
+            status = ",".join(tickets_view.norm_status(x) for x in status.split(",") if x.strip())
+        d = tickets_view.listing(api, args.queue, status, args.assignee, args.category, args.priority, args.search, args.sort, args.page)
+        where = "phaneris ticket list" + (" --queue" if args.queue else "")
+        return out.data(d, lambda: print(tickets_view.list_text(s, d, args.queue, where)))
+    if a == "new":
+        ask = sys.stdin.isatty() and not out.as_json
+        if args.description_stdin:
+            args.description = sys.stdin.read().strip()
+            ask = False  # standard input is taken; whatever else is missing is not asked for
+        title = args.title or (ask_line("Title") if ask else "")
+        category = args.category or (ask_line("Category (" + ", ".join(tickets_view.CATEGORIES) + ")", "question") if ask else "")
+        priority = args.priority or (ask_line("Priority (" + ", ".join(tickets_view.PRIORITIES) + ")", "normal") if ask else "normal")
+        description = args.description or (ask_lines("What happened, and what did you expect") if ask else "")
+        if not title or not description or not category:
+            missing = ", ".join(n for n, v in (("--title", title), ("--category", category), ("--description", description)) if not v)
+            fail(f"a ticket needs {missing}.", 'phaneris ticket new --title "..." --category bug --description "..." (or --description-stdin)')
+        category = _choice(category, tickets_view.CATEGORIES, "category")
+        priority = _choice(priority, tickets_view.PRIORITIES, "priority")
+        r = tickets_view.create(api, title.strip(), description, category, priority, args.disclosure)
+        key = r["ticket"]["key"]
+        return out.data(r, f"Opened {key}. You will be told when someone replies. See it: phaneris ticket show {key}")
+    key = tickets_view.norm_key(args.key)
+    if a == "show":
+        d = tickets_view.get(api, key)
+        return out.data(d, lambda: print(tickets_view.show_text(s, d)))
+    if a == "comment":
+        text = " ".join(args.text).strip()
+        if not text:
+            text = sys.stdin.read().strip() if not sys.stdin.isatty() else ask_lines("Your reply")
+        if not text:
+            fail("the reply is empty.", f'phaneris ticket comment {key} "TEXT" (or the text on standard input)')
+        r = tickets_view.comment(api, key, text)
+        return out.data(r, f"Replied on {key}. Write @username to bring someone in.")
+    if a in ("follow", "unfollow"):
+        r = tickets_view.follow(api, key, a == "follow")
+        text = f"You follow {key}: you will be told about replies and changes." if r.get("following") else f"You no longer follow {key}."
+        return out.data(r, text)
+    if a == "status":
+        r = tickets_view.set_status(api, key, args.status, args.note)
+        return out.data(r, f"{key} is now {tickets_view.status_of(r['ticket'])}.")
+    if a == "assign":
+        if not args.none and not args.name:
+            fail("name the person, or --none.", f"phaneris ticket assign {key} USERNAME")
+        r = tickets_view.assign(api, key, None if args.none else args.name)
+        who = (r["ticket"].get("assignee") or {}).get("name")
+        return out.data(r, f"{key} is assigned to {who}." if who else f"{key} is not assigned to anyone now.")
+    if a == "priority":
+        r = tickets_view.set_priority(api, key, args.priority)
+        return out.data(r, f"{key} is now {r['ticket'].get('priority')} priority.")
+    if a == "add":
+        r = tickets_view.add_participant(api, key, args.name)
+        return out.data(r, f"Added {args.name} to {key}; they are told about it.")
+
+
+@ticket_errors
+def cmd_notifications(args, out):
+    api = signed_in(args)
+    if args.read_all:
+        r = tickets_view.mark_read(api, everything=True)
+        return out.data(r, "Marked every notification read.")
+    d = tickets_view.notifications(api)
+    out.data(d, lambda: print(tickets_view.notifications_text(out.s, d, args.all)))
+
+
+@ticket_errors
+def cmd_support(args, out):
+    """Phaneris admins and staff in the admin workspace; read only. The server records each opening."""
+    api = signed_in(args)
+    s = out.s
+    if args.search is not None or not args.username:
+        if args.watch is not None:
+            fail("--watch goes with one person.", "phaneris support USERNAME --watch")
+        d = tickets_view.people(api, args.search or "")
+        return out.data(d, lambda: print(tickets_view.people_text(s, d)))
+    if args.watch is None:
+        d = tickets_view.support(api, args.username)
+        return out.data(d, lambda: print(tickets_view.support_text(s, d)))
+    if out.as_json:
+        fail("--watch does not go with --json.", "Run it again from a script instead: phaneris --json support USERNAME")
+    every = max(2, int(args.watch or 5))
+    tty = sys.stdout.isatty()
+    first = True
+    try:
+        while True:
+            d = tickets_view.support(api, args.username, background=not first)  # refreshes never extend the sign-in
+            if tty:
+                print("\033[H\033[J", end="")
+            print(tickets_view.support_text(s, d))
+            print(s.dim(f"Refreshing every {every} seconds. Ctrl-C stops."), flush=True)
+            first = False
+            time.sleep(every)
+    except KeyboardInterrupt:
+        print()
+
+
 def graph_query(api, args, **params):
     """Lookups reach what a disclosure connects to. Admins may leave the disclosure out to read the whole graph."""
     ident = args.disclosure
@@ -1067,6 +1230,60 @@ def build_parser():
     for name in ("users", "user"):
         asub.choices[name].set_defaults(password_stdin=False)
     s.set_defaults(fn=cmd_admin)
+
+    s = sub.add_parser("ticket", help="support tickets: report a problem, follow it, reply")
+    tsub = s.add_subparsers(dest="ticket_action", required=True)
+    t = tsub.add_parser("list", help="your tickets (open ones unless --all or --status)")
+    t.add_argument("--all", action="store_true", help="every status, closed ones too")
+    t.add_argument("--status", metavar="S,S", help="comma-separated: open, in_progress, waiting, resolved, closed")
+    t.add_argument("--queue", action="store_true", help="every ticket (Phaneris staff and admins in the admin workspace)")
+    t.add_argument("--assignee", metavar="me|none|NAME")
+    t.add_argument("--category", choices=tickets_view.CATEGORIES)
+    t.add_argument("--priority", choices=tickets_view.PRIORITIES)
+    t.add_argument("--search", metavar="TEXT", help="words in the title or description")
+    t.add_argument("--sort", choices=("updated", "created", "priority"))
+    t.add_argument("--page", type=int, default=1)
+    t = tsub.add_parser("new", help="report a problem or ask a question")
+    t.add_argument("--title")
+    t.add_argument("--category", help=", ".join(tickets_view.CATEGORIES))
+    t.add_argument("--priority", help=", ".join(tickets_view.PRIORITIES) + " (default normal)")
+    t.add_argument("--disclosure", metavar="ID", help="the disclosure it is about")
+    d = t.add_mutually_exclusive_group()
+    d.add_argument("--description", metavar="TEXT")
+    d.add_argument("--description-stdin", action="store_true", help="read the description from standard input")
+    t = tsub.add_parser("show", help="one ticket: who is on it and the whole thread")
+    t.add_argument("key", metavar="PHX-42")
+    t = tsub.add_parser("comment", help="reply on a ticket (@username brings someone in)")
+    t.add_argument("key", metavar="PHX-42")
+    t.add_argument("text", nargs="*", help="the reply (or on standard input)")
+    for name, what in (("follow", "be told about replies and changes"), ("unfollow", "stop being told about it")):
+        tsub.add_parser(name, help=what).add_argument("key", metavar="PHX-42")
+    t = tsub.add_parser("status", help="move a ticket: open, in_progress, waiting, resolved, closed")
+    t.add_argument("key", metavar="PHX-42")
+    t.add_argument("status")
+    t.add_argument("--note", help="a line saying why, kept in the thread")
+    t = tsub.add_parser("assign", help="admins: give the ticket to someone, or --none")
+    t.add_argument("key", metavar="PHX-42")
+    t.add_argument("name", nargs="?")
+    t.add_argument("--none", action="store_true", help="no one")
+    t = tsub.add_parser("priority", help="admins: low, normal, high or urgent")
+    t.add_argument("key", metavar="PHX-42")
+    t.add_argument("priority", choices=tickets_view.PRIORITIES)
+    t = tsub.add_parser("add", help="add someone to the ticket")
+    t.add_argument("key", metavar="PHX-42")
+    t.add_argument("name")
+    s.set_defaults(fn=cmd_ticket)
+
+    s = sub.add_parser("notifications", help="replies and changes on your tickets")
+    s.add_argument("--all", action="store_true", help="read ones too")
+    s.add_argument("--read-all", action="store_true", help="mark every one read")
+    s.set_defaults(fn=cmd_notifications)
+
+    s = sub.add_parser("support", help="admins: one person's errors, tickets, disclosures and activity (read only)")
+    s.add_argument("username", nargs="?")
+    s.add_argument("--search", metavar="TEXT", help="find people by name, username or office")
+    s.add_argument("--watch", nargs="?", type=int, const=5, metavar="SECONDS", help="refresh in place every few seconds (default 5)")
+    s.set_defaults(fn=cmd_support)
     return p
 
 
@@ -1087,6 +1304,9 @@ SUBCOMMANDS = (
     "buy",
     "graph",
     "admin",
+    "ticket",
+    "notifications",
+    "support",
     "guide",
     "go",
     "config",
@@ -1275,6 +1495,9 @@ def main(argv=None):
         return show_guide(argv)
     if not words or (words[0] not in SUBCOMMANDS and not words[0].startswith("-")) or words[0] in ("go", "tui", "watch", "feed", "welcome"):
         return run_functions(argv)
+    if words and words[0] == "ticket" and (len(words) == 1 or (words[1].startswith("-") and words[1] not in ("-h", "--help"))):
+        at = argv.index("ticket") + 1  # `phaneris ticket [--options]` is `phaneris ticket list [--options]`
+        argv = argv[:at] + ["list"] + argv[at:]
     args = build_parser().parse_args(argv)
     out = Out(args)
     if args.command == "score":

@@ -32,10 +32,12 @@ CODES = {
     "PORT": ("My office's board, ranked by deal chance", ("none",)),
     "USAGE": ("My plan and limits: questions left, bought questions, when they open again", ("none",)),
     "USERS": ("Admins: everyone's access, address and 30 days of use; NAME USERS for one person", ("none", "person")),
+    "TICKETS": ("My support tickets; PHX-42 TICKETS for one ticket and its thread", ("none", "ticket")),
     "HELP": ("What applies here", ("disclosure", "record", "none")),
 }
 CPC_RX = re.compile(r"^[A-HY]\d{2}[A-Z](\s?\d{1,4}/\d{1,6})?$", re.I)
 PATENT_RX = re.compile(r"^(?:US)?\s*([\d,]{6,13})$", re.I)
+TICKET_RX = re.compile(r"^PHX-\d+$", re.I)
 RECORD_RX = re.compile(r"^(?:(?:author|inventor|pat|cpc|assignee|institution|domain|trial|grant|pub|topic|cohort):\S|T-\d)", re.I)
 STAGE_LABEL = {"out": "Going out", "licensed": "Licensed", "spinout": "Spin-out", "maintained": "Maintained", "inactive": "Inactive"}
 
@@ -416,6 +418,10 @@ def run(ctx, tokens):
     opts["_code"] = code
     if opts.get("disclosure"):
         ctx.context = opts["disclosure"]
+    if opts.get("_default_code") and TICKET_RX.match(subject_text or ""):  # PHX-42 alone opens the ticket
+        code = opts["_code"] = "TICKETS"
+    if code == "TICKETS":  # the subject is a ticket key, not a disclosure or record
+        return SCREENS[code](ctx, {"kind": "ticket", "id": subject_text} if subject_text else {"kind": "none"})
     if code == "USERS":  # admins only: the subject is a username, not a disclosure or record
         if ctx.role and ctx.role != "admin":
             fail("USERS is for administrators.", "Ask an administrator for what you need.")
@@ -457,7 +463,14 @@ def screen_help(ctx, subject):
     title = "Functions" if kind == "none" else f"Functions for {subject.get('name')}"
     ctx.p(s.bold(title))
     ctx.p(s.rule())
-    applies = {"disclosure": "a disclosure", "record": "a record", "class": "a patent class", "none": "no subject", "person": "a username (admins)"}
+    applies = {
+        "disclosure": "a disclosure",
+        "record": "a record",
+        "class": "a patent class",
+        "none": "no subject",
+        "person": "a username (admins)",
+        "ticket": "a ticket key",
+    }
     for c, (d, kinds) in CODES.items():
         if kind in kinds or kind == "none":
             code = s.accent(c.ljust(5)) if s.color else c.ljust(5)
@@ -1200,6 +1213,26 @@ def screen_users(ctx, subject):
         ctx.p(line)
 
 
+def screen_tickets(ctx, subject):
+    """TICKETS: my open tickets, or one ticket (PHX-42 TICKETS), as phaneris ticket list and ticket show show them."""
+    from . import tickets
+    from .main import fail
+
+    try:
+        if subject["kind"] == "ticket":
+            res = tickets.get(ctx.api, subject["id"])
+            text = tickets.show_text(ctx.s, res)
+        else:
+            res = tickets.listing(ctx.api, status=",".join(tickets.OPEN))
+            text = tickets.list_text(ctx.s, res)
+    except tickets.TicketFail as e:
+        fail(e.message, e.hint)
+    if ctx.out.as_json:
+        return ctx.out.data(res)
+    for line in text.split("\n"):
+        ctx.p(line)
+
+
 SCREENS = {
     "DES": screen_des,
     "OWN": screen_own,
@@ -1215,6 +1248,7 @@ SCREENS = {
     "PORT": screen_port,
     "USAGE": screen_usage,
     "USERS": screen_users,
+    "TICKETS": screen_tickets,
     "HELP": screen_help,
 }
 
