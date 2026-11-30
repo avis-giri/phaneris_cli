@@ -137,6 +137,14 @@ Knowledge graph (Phaneron)
   graph record NODE --disclosure ID    one record and what it links to
   graph related NODE --disclosure ID   the records one step from it
 
+Admins (see: phaneris guide admin)
+  admin users                  everyone, their access, last address and 30 days of use
+  admin user NAME              one person: limits and where each comes from, sign-ins, activity
+  admin set NAME FIELD=VALUE   limits for one person, or several names, or --preset NAME
+  admin signout NAME           end every sign-in (or one, with --session KIND:ID)
+  admin office OFFICE          an office's defaults; add FIELD=VALUE to change them
+  admin presets                presets; apply, save or delete one
+
 Functions
   phaneris SUBJECT CODE   a screen, for example phaneris T-000003 SCR. See: phaneris guide subjects.
   go "SUBJECT CODE"     the same, as one quoted line (for scripts and aliases)
@@ -202,9 +210,10 @@ The codes:
   ASK    a conversation about it                             phaneris T-000003 ASK
   PORT   your office's board                                 phaneris PORT
   USAGE  your plan and limits, bought questions        phaneris USAGE
+  USERS  admins: people, or one person                       phaneris casey USERS
   HELP   what applies to a subject                           phaneris T-000003 HELP
 
-DES, GRF and OWN apply to a disclosure or a record; SCR, WHY, CMP, HIST and REL to a disclosure; GRAPH to a disclosure or a record; CLS also to a class; PORT and USAGE to you and your office.
+DES, GRF and OWN apply to a disclosure or a record; SCR, WHY, CMP, HIST and REL to a disclosure; GRAPH to a disclosure or a record; CLS also to a class; PORT and USAGE to you and your office; USERS (admins only) to everyone, or one username.
 """,
     ),
     (
@@ -273,6 +282,39 @@ There are two kinds of question. The service decides every limit; the command li
 A question the answer service could not answer does not count. phaneris usage shows what you have left. phaneris buy records a request for 100 more; until online payment opens, an administrator adds them and marks the request filled. Bought questions do not expire.
 
 Lookups (graph commands, DES, GRF, OWN, CLS on records, did-you-mean, opening a cited record) reach only what your disclosure connects to: the disclosure, its patents and the records within two links of them, never another institution's disclosures. Office users and developers stay inside the named disclosure's neighbourhood. Administrators read every graph, whole, even when they name a disclosure, and may leave the disclosure out. Lookups are limited to 300 an hour per person, to keep the graph from being copied in bulk.
+""",
+    ),
+    (
+        "admin",
+        "People and their limits (admins)",
+        """
+Admins manage people from the terminal the same way as on the console's Users page. Sign in to the admin workspace first, with two-step sign-in on:
+
+  phaneris login --office phaneris
+
+Reading:
+  phaneris admin users                        everyone, by name and office, with access and 30 days of use
+  phaneris admin users --filter read_only,near_limit --sort last_active
+  phaneris admin user casey                   limits and where each comes from, sign-ins with addresses
+  phaneris admin user casey --history         the full history, newest first
+  phaneris admin office aldermoor             an office's defaults
+  phaneris admin presets                      the presets
+  phaneris casey USERS                        the same in the window; o, r, f and x change the person there
+
+Filters: read_only, suspended, restricted (own limits), near_limit, no_two_step, inactive_30, expired, disabled, admins.
+
+Changing (each asks for your password and two-step code, sent with that one request and never kept; for scripts, --password-stdin reads the password then the code, one per line):
+  phaneris admin set casey access_level=read_only --note "trial account"
+  phaneris admin set casey max_disclosures_per_day=2 allowed_networks=128.252.0.0/16
+  phaneris admin set casey --reset access_level     back to the office or site default
+  phaneris admin set casey drew --preset Viewer      several people at once
+  phaneris admin signout casey                       every sign-in; --session console:7 for one
+  phaneris admin office aldermoor max_disclosures_per_day=10
+  phaneris admin presets save Intern max_disclosures_per_day=2 terminal_access=no
+
+The fields: access_level (full, read_only, suspended), max_disclosures_per_day, max_disclosures_total, scoring_enabled, question_free_limit, question_window_hours, graph_questions_enabled, graph_free, lookups_per_hour, terminal_access, pdf_download, require_two_step, idle_minutes (only shorter than the site's 10 minutes), expires_at (a date), allowed_networks (addresses or ranges). A value of default clears the field.
+
+A person's limit is their own setting if there is one, otherwise their office's default, otherwise the site's. You cannot make your own account read only, suspended or limited to networks you are not on. People are always named with their office, for example Casey Rowe, Aldermoor University (casey); --json keeps the username and every field.
 """,
     ),
     (

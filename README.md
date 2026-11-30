@@ -241,6 +241,10 @@ Usage and limits page.
 | Sign-in | ends after 10 minutes without use; terminal sign-ins last at most 30 days |
 | Administrators | no limit on questions |
 
+These are the site defaults. An administrator can set different limits for an office or for one person (for example
+read only, a lower daily cap, no terminal access, or only from certain networks); `phaneris usage` always shows the
+ones that apply to you, and a refusal names the rule.
+
 At 80% of a kind of free question, and when it is used up, a short notice says so after each answer. `phaneris buy`
 records a request for 100 questions; until online payment opens, an administrator adds them.
 
@@ -250,7 +254,29 @@ records a request for 100 questions; until online payment opens, an administrato
   another institution's disclosures. 10 free questions in any 12 hours. Lookups: 300 an hour.
 - The whole knowledge graph: through `phaneris ask --graph`, 5 free questions in all, then bought ones (100 for $5).
 - Administrators: questions and lookups across the whole graph without a question limit.
-- Administration (accounts, data, the scoring queue) stays in the browser for everyone.
+- Administration of data and the scoring queue stays in the browser. People and their limits can also be managed
+  from the terminal by admins with two-step sign-in (below).
+
+## People and their limits (admins)
+
+Sign in to the admin workspace (`phaneris login --office phaneris`, two-step sign-in on). Then:
+
+```
+phaneris admin users [--search T] [--filter read_only,near_limit] [--sort last_active]
+phaneris admin user casey [--history]
+phaneris admin set casey access_level=read_only max_disclosures_per_day=2 --note "trial"
+phaneris admin set casey --reset access_level
+phaneris admin set casey drew --preset Viewer
+phaneris admin signout casey [--session console:7]
+phaneris admin office aldermoor [max_disclosures_per_day=10]
+phaneris admin presets [apply Viewer casey | save Intern max_disclosures_per_day=2 | delete Intern]
+```
+
+`USERS` (or `casey USERS`) shows the same in the window, where `o`, `r`, `f` and `x` sign the person out, make them
+read only, give full access back or suspend them. Every change asks for your password and two-step code (or reads
+them, one per line, with `--password-stdin`); they go with that request only and are never kept. People are named
+with their office, for example "Casey Rowe, Aldermoor University (casey)"; `--json` keeps every field. Run
+`phaneris guide admin` for the list of fields.
 
 ## Settings
 

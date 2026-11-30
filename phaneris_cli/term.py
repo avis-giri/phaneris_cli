@@ -457,7 +457,7 @@ def screen_help(ctx, subject):
     title = "Functions" if kind == "none" else f"Functions for {subject.get('name')}"
     ctx.p(s.bold(title))
     ctx.p(s.rule())
-    applies = {"disclosure": "a disclosure", "record": "a record", "class": "a patent class", "none": "no subject"}
+    applies = {"disclosure": "a disclosure", "record": "a record", "class": "a patent class", "none": "no subject", "person": "a username (admins)"}
     for c, (d, kinds) in CODES.items():
         if kind in kinds or kind == "none":
             code = s.accent(c.ljust(5)) if s.color else c.ljust(5)
