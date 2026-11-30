@@ -124,7 +124,6 @@ Settings page.
 | `phaneris graph related NODE [--disclosure ID]` | The records one step from it |
 | `phaneris ticket [list]` / `ticket new` / `ticket show PHX-42` | Your support tickets; report a problem; one ticket with its thread (see below) |
 | `phaneris notifications [--all] [--read-all]` | Replies and changes on your tickets |
-| `phaneris support USERNAME [--watch [S]]` | Admins: one person's errors, tickets, disclosures and activity (read only) |
 
 Every command takes `--json` for machine-readable output and `--no-color` for plain text. Color and the wordmark
 appear only on a terminal, never with `NO_COLOR` set; `PHANERIS_NO_ANIMATION=1` turns the animation off.
@@ -258,29 +257,7 @@ records a request for 100 questions; until online payment opens, an administrato
   another institution's disclosures. 10 free questions in any 12 hours. Lookups: 300 an hour.
 - The whole knowledge graph: through `phaneris ask --graph`, 5 free questions in all, then bought ones (100 for $5).
 - Administrators: questions and lookups across the whole graph without a question limit.
-- Administration of data and the scoring queue stays in the browser. People and their limits can also be managed
-  from the terminal by admins with two-step sign-in (below).
-
-## People and their limits (admins)
-
-Sign in to the admin workspace (`phaneris login --office phaneris`, two-step sign-in on). Then:
-
-```
-phaneris admin users [--search T] [--filter read_only,near_limit] [--sort last_active]
-phaneris admin user casey [--history]
-phaneris admin set casey access_level=read_only max_disclosures_per_day=2 --note "trial"
-phaneris admin set casey --reset access_level
-phaneris admin set casey drew --preset Viewer
-phaneris admin signout casey [--session console:7]
-phaneris admin office aldermoor [max_disclosures_per_day=10]
-phaneris admin presets [apply Viewer casey | save Intern max_disclosures_per_day=2 | delete Intern]
-```
-
-`USERS` (or `casey USERS`) shows the same in the window, where `o`, `r`, `f` and `x` sign the person out, make them
-read only, give full access back or suspend them. Every change asks for your password and two-step code (or reads
-them, one per line, with `--password-stdin`); they go with that request only and are never kept. People are named
-with their office, for example "Casey Rowe, Aldermoor University (casey)"; `--json` keeps every field. Run
-`phaneris guide admin` for the list of fields.
+- Administration stays with Phaneris.
 
 ## Support tickets
 
@@ -305,31 +282,7 @@ open, in_progress (or in-progress), waiting, resolved, closed. `@username` in a 
 them. Without a terminal, `ticket new` asks nothing and stops with what is missing. `TICKETS` (or `PHX-42`) shows the
 same in the window.
 
-Phaneris staff and admins signed in to the admin workspace (`phaneris login --office phaneris`) also work the queue:
-
-```
-phaneris ticket list --queue [--assignee me|none|NAME] [--priority urgent] [--search TEXT]
-phaneris ticket assign PHX-42 ada                     or --none
-phaneris ticket priority PHX-42 urgent
-phaneris ticket status PHX-42 in_progress --note "Looking at the scoring logs"
-```
-
 The server decides who may do what; when you may not, the command prints its answer.
-
-## The support view (admins)
-
-For Phaneris admins and staff in the admin workspace. It only reads, and the server records each time it is opened.
-
-```
-phaneris support --search aldermoor      people, with errors in 7 days and open tickets
-phaneris support casey                   one person
-phaneris support casey --watch [15]      refreshed in place every 5 (or 15) seconds until Ctrl-C
-```
-
-One person's view shows who they are, their errors over the last 7 days grouped by request with a count and the last
-time, their open tickets, their disclosures with each scoring job's status, stage and error, and their latest
-activity. No addresses, passwords or sign-ins are in it. Refreshes under `--watch` do not count as activity, so they
-never keep the sign-in alive. Run `phaneris guide support` for more.
 
 ## Settings
 

@@ -19,12 +19,21 @@ def text():
     return "\n".join(b for _, _, b in guide.TOPICS)
 
 
+IN_HOUSE = {"USERS", "admin", "support"}  # staff tools, documented in the private operations guide only
+
+
 def test_every_code_and_command_is_in_the_guide():
     body = text()
     for code in term.CODES:
+        if code in IN_HOUSE:
+            assert not re.search(rf"^  {code}\b", body, re.M), code
+            continue
         assert re.search(rf"^  {code}\b", body, re.M), code  # in the codes table, with an example
         assert "phaneris " in body and re.search(rf"phaneris [^\n]*\b{code}\b", body), code
     for command in cli.SUBCOMMANDS:
+        if command in IN_HOUSE:
+            assert not re.search(rf"^  {command}\b", body, re.M), command
+            continue
         assert re.search(rf"^  {command}\b", body, re.M), command
     for command in ("graph search", "graph record", "graph related", "disclosures show"):
         assert f"  {command}" in body, command

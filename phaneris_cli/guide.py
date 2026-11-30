@@ -137,25 +137,15 @@ Knowledge graph (Phaneron)
   graph record NODE --disclosure ID    one record and what it links to
   graph related NODE --disclosure ID   the records one step from it
 
-Admins (see: phaneris guide admin)
-  admin users                  everyone, their access, last address and 30 days of use
-  admin user NAME              one person: limits and where each comes from, sign-ins, activity
-  admin set NAME FIELD=VALUE   limits for one person, or several names, or --preset NAME
-  admin signout NAME           end every sign-in (or one, with --session KIND:ID)
-  admin office OFFICE          an office's defaults; add FIELD=VALUE to change them
-  admin presets                presets; apply, save or delete one
-
-Support tickets (see: phaneris guide tickets, phaneris guide support)
+Support tickets (see: phaneris guide tickets)
   ticket                       your open tickets; --all for every status, --queue for every ticket (staff)
   ticket new                   report a problem; asks for the title and description if they are missing
   ticket show PHX-42           one ticket: who is on it and the whole thread
   ticket comment PHX-42 TEXT   reply; @username brings someone in
   ticket follow PHX-42         be told about replies and changes (unfollow stops it)
   ticket status PHX-42 STATUS  open, in_progress, waiting, resolved or closed, with --note
-  ticket assign PHX-42 NAME    admins; --none takes it off everyone. ticket priority PHX-42 high
   ticket add PHX-42 NAME       add someone to the ticket
   notifications                replies and changes on your tickets; --read-all marks them read
-  support USERNAME             admins: one person's errors, tickets, disclosures and activity
 
 Functions
   phaneris SUBJECT CODE   a screen, for example phaneris T-000003 SCR. See: phaneris guide subjects.
@@ -222,11 +212,10 @@ The codes:
   ASK    a conversation about it                             phaneris T-000003 ASK
   PORT   your office's board                                 phaneris PORT
   USAGE  your plan and limits, bought questions        phaneris USAGE
-  USERS  admins: people, or one person                       phaneris casey USERS
   TICKETS  your support tickets, or one ticket               phaneris PHX-42 TICKETS
   HELP   what applies to a subject                           phaneris T-000003 HELP
 
-DES, GRF and OWN apply to a disclosure or a record; SCR, WHY, CMP, HIST and REL to a disclosure; GRAPH to a disclosure or a record; CLS also to a class; PORT and USAGE to you and your office; USERS (admins only) to everyone, or one username; TICKETS to your tickets, or one ticket key (PHX-42 alone opens it too).
+DES, GRF and OWN apply to a disclosure or a record; SCR, WHY, CMP, HIST and REL to a disclosure; GRAPH to a disclosure or a record; CLS also to a class; PORT and USAGE to you and your office; TICKETS to your tickets, or one ticket key (PHX-42 alone opens it too).
 """,
     ),
     (
@@ -298,39 +287,6 @@ Lookups (graph commands, DES, GRF, OWN, CLS on records, did-you-mean, opening a 
 """,
     ),
     (
-        "admin",
-        "People and their limits (admins)",
-        """
-Admins manage people from the terminal the same way as on the console's Users page. Sign in to the admin workspace first, with two-step sign-in on:
-
-  phaneris login --office phaneris
-
-Reading:
-  phaneris admin users                        everyone, by name and office, with access and 30 days of use
-  phaneris admin users --filter read_only,near_limit --sort last_active
-  phaneris admin user casey                   limits and where each comes from, sign-ins with addresses
-  phaneris admin user casey --history         the full history, newest first
-  phaneris admin office aldermoor             an office's defaults
-  phaneris admin presets                      the presets
-  phaneris casey USERS                        the same in the window; o, r, f and x change the person there
-
-Filters: read_only, suspended, restricted (own limits), near_limit, no_two_step, inactive_30, expired, disabled, admins.
-
-Changing (each asks for your password and two-step code, sent with that one request and never kept; for scripts, --password-stdin reads the password then the code, one per line):
-  phaneris admin set casey access_level=read_only --note "trial account"
-  phaneris admin set casey max_disclosures_per_day=2 allowed_networks=128.252.0.0/16
-  phaneris admin set casey --reset access_level     back to the office or site default
-  phaneris admin set casey drew --preset Viewer      several people at once
-  phaneris admin signout casey                       every sign-in; --session console:7 for one
-  phaneris admin office aldermoor max_disclosures_per_day=10
-  phaneris admin presets save Intern max_disclosures_per_day=2 terminal_access=no
-
-The fields: access_level (full, read_only, suspended), max_disclosures_per_day, max_disclosures_total, scoring_enabled, question_free_limit, question_window_hours, graph_questions_enabled, graph_free, lookups_per_hour, terminal_access, pdf_download, require_two_step, idle_minutes (only shorter than the site's 10 minutes), expires_at (a date), allowed_networks (addresses or ranges). A value of default clears the field.
-
-A person's limit is their own setting if there is one, otherwise their office's default, otherwise the site's. You cannot make your own account read only, suspended or limited to networks you are not on. People are always named with their office, for example Casey Rowe, Aldermoor University (casey); --json keeps the username and every field.
-""",
-    ),
-    (
         "tickets",
         "Support tickets",
         """
@@ -352,31 +308,6 @@ A ticket is how you tell Phaneris about a problem or ask for help: a bug, a ques
 Categories: bug, question, data, access, other. Priorities: low, normal (the default), high, urgent. Statuses: open, in_progress (in-progress works too), waiting (on the reporter), resolved, closed. Ticket keys look like PHX-42; the number alone works too.
 
 Writing @username in a reply adds that person to the ticket and tells them. Without a terminal (in a script), ticket new does not ask: give --title, --category and --description (or --description-stdin), or it stops with what is missing.
-
-Phaneris staff and admins signed in to the admin workspace (phaneris login --office phaneris) also see every ticket and move them along. The server decides who may do what and says so when you may not:
-  phaneris ticket list --queue --assignee none        every ticket no one has taken
-  phaneris ticket list --queue --assignee me --priority urgent
-  phaneris ticket assign PHX-42 ada                   or --none to take it off everyone
-  phaneris ticket priority PHX-42 urgent
-  phaneris ticket status PHX-42 in_progress --note "Looking at the scoring logs"
-
-Never put a password, a sign-in or a two-step code in a ticket. --json gives every field for scripts.
-""",
-    ),
-    (
-        "support",
-        "The support view (admins)",
-        """
-When someone reports a problem, the support view shows what Phaneris saw for that person, in one place. It is for Phaneris admins and staff signed in to the admin workspace (phaneris login --office phaneris), and it only reads. The server records each time it is opened.
-
-  phaneris support --search aldermoor         find the person: errors in 7 days and open tickets for each
-  phaneris support casey                      one person
-  phaneris support casey --watch              the same, refreshed in place every 5 seconds until Ctrl-C
-  phaneris support casey --watch 15           every 15 seconds
-
-One person's view has, in order: who they are (role, office, active or disabled, two-step on or off, last seen); their errors over the last 7 days, grouped by request and answer with a count and the last time each happened; their open tickets; their disclosures with the scoring job of each (its status, stage, attempts and any error); and their latest activity. Errors are grouped, not a log. Addresses, passwords and sign-ins are never in it.
-
---watch refreshes without counting as activity, so it never keeps your sign-in alive on its own; the sign-in still ends after 10 minutes without a key. --json gives the whole view once, for scripts (--watch does not go with --json).
 """,
     ),
     (
@@ -520,7 +451,6 @@ ALIASES = {
     "ticket": "tickets",
     "notifications": "tickets",
     "inbox": "tickets",
-    "support-view": "support",
 }
 for _code in ("scr", "why", "cmp", "grf", "own", "cls", "port", "hist"):
     ALIASES.setdefault(_code, "screens")
