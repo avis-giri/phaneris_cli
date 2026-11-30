@@ -221,6 +221,10 @@ def delete_preset(api, name, reauth):
 # ------------------------------------------------------------------ text
 
 
+def _n(n, noun):
+    return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
 def ago(iso):
     return (iso or "never")[:16].replace("T", " ")
 
@@ -315,8 +319,8 @@ def person_text(s, p):
     lines += [
         "",
         s.bold("Last 30 days"),
-        f"  {tot['disclosures']} disclosures filed, {tot['disclosure_questions']} questions about disclosures, "
-        f"{tot['graph_questions']} whole-graph questions, {tot['lookups']} graph lookups",
+        f"  {_n(tot['disclosures'], 'disclosure')} filed, {_n(tot['disclosure_questions'], 'question')} about disclosures, "
+        f"{_n(tot['graph_questions'], 'whole-graph question')}, {_n(tot['lookups'], 'graph lookup')}",
     ]
     if p["activity"]["latest"]:
         lines += ["", s.bold("Latest")]
