@@ -30,6 +30,8 @@ Install (Python 3.10 or newer and pipx), with the full-screen window:
   pipx inject phaneris-cli textual      adds the window to an install without it
   pipx upgrade phaneris-cli
 
+It keeps itself up to date: at most once a day, before a command, it asks the server for the newest version; installed with pipx, it upgrades and runs your command again (otherwise it prints the one command to run). Never in the middle of the window, with --json or from a script. Off: phaneris config auto-update off, or PHANERIS_NO_UPDATE=1.
+
 Sign in: phaneris login asks for your username, your password (not shown) and, if your account uses one, the 6-digit code from your authenticator app. Your password is never stored; the terminal keeps a separate sign-in for at most 30 days. phaneris login --browser approves a code in the console instead.
 
 Open the window: type phaneris with no words. It greets you with your office, your disclosures and your question allowance, then Enter opens the window. n stops showing the greeting; phaneris welcome shows it again.
@@ -112,6 +114,7 @@ Account
   welcome [--on]        the greeting phaneris shows first (--on: show it again after "don't show this again")
   doctor                check Python, the server, your sign-in and where it is kept
   history [--clear]     what you ran in the command bar, used for Tab suggestions
+  config auto-update on|off   updating itself once a day (on by default)
   tui [SUBJECT CODE]    full-screen mode (needs the optional extra)
   guide [TOPIC]         this guide; help TOPIC does the same; --search WORD finds a word
 
@@ -369,7 +372,7 @@ phaneris doctor checks Python, the server, your sign-in and where it is kept. To
         """
 Everything is kept under ~/.config/phaneris (or $XDG_CONFIG_HOME/phaneris), readable only by your account:
   token.json      the sign-in, when there is no keychain (on macOS it is in the keychain instead)
-  config.json     the server, your username and role, and the last disclosure you opened
+  config.json     the server, your username and role, the last disclosure you opened, and when it last checked for updates
   history         what you ran in the command bar, at most 500 lines; never questions, passwords or sign-ins
   layouts.json    saved full-screen layouts
 

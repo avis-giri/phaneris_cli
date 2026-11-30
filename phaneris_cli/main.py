@@ -368,6 +368,21 @@ def cmd_whoami(args, out):
 
 
 @api_errors
+def cmd_config(args, out):
+    cfg = store.read_config()
+    if args.setting == "auto-update" and args.value:
+        cfg["auto_update"] = args.value == "on"
+        store.write_config(cfg)
+    on = cfg.get("auto_update", True) is not False
+    env_off = os.environ.get("PHANERIS_NO_UPDATE", "") not in ("", "0")
+    note = " (PHANERIS_NO_UPDATE is set, so it is off here anyway)" if on and env_off else ""
+    out.data(
+        {"auto_update": on and not env_off},
+        f"auto-update {'on' if on else 'off'}{note}: at most once a day, a newer client is installed with pipx before a command runs."
+        + ("" if on else " Turn it on: phaneris config auto-update on"),
+    )
+
+
 def cmd_version(args, out):
     server = server_of(args)
     try:
@@ -918,6 +933,11 @@ def build_parser():
     sub.add_parser("usage", help="your plan, limits, bought questions and recent use").set_defaults(fn=cmd_usage)
     sub.add_parser("buy", help="request 100 more questions ($5)").set_defaults(fn=cmd_buy)
 
+    s = sub.add_parser("config", help="settings: config auto-update on|off")
+    s.add_argument("setting", nargs="?", choices=("auto-update",))
+    s.add_argument("value", nargs="?", choices=("on", "off"))
+    s.set_defaults(fn=cmd_config)
+
     s = sub.add_parser("graph", help="look records up in the knowledge graph around your disclosure")
     s.add_argument("action", choices=("search", "record", "related"))
     s.add_argument("target", metavar="TEXT_OR_RECORD")
@@ -944,6 +964,7 @@ SUBCOMMANDS = (
     "graph",
     "guide",
     "go",
+    "config",
 )
 
 
@@ -1120,7 +1141,11 @@ def run_functions(argv):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    _, words = global_options(argv)
+    known, words = global_options(argv)
+    if not (words and words[0] in ("guide", "help", "version", "config", "--version", "-h", "--help")):
+        from . import update
+
+        update.check(argv, server_of(known), as_json=known.json)  # at most once a day; may re-run this command updated
     if words and (words[0] == "guide" or (words[0] == "help" and len(words) > 1)):
         return show_guide(argv)
     if not words or (words[0] not in SUBCOMMANDS and not words[0].startswith("-")) or words[0] in ("go", "tui", "watch", "feed", "welcome"):

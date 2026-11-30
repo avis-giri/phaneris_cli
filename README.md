@@ -57,6 +57,11 @@ pipx upgrade phaneris-cli
 pipx uninstall phaneris-cli
 ```
 
+It keeps itself up to date: at most once a day, before a command, it asks the server for the newest version and, when
+installed with pipx, upgrades and runs the command again (otherwise it prints the command to run). It never updates in
+the middle of the window, with `--json` or from a script. Turn it off with `phaneris config auto-update off` or
+`PHANERIS_NO_UPDATE=1`.
+
 ## Sign in
 
 ```bash
