@@ -233,6 +233,48 @@ def kinds_text(kinds):
     return list_words(counted(n, k) for k, n in kinds)
 
 
+ORG_FILLER = {"the", "of", "and", "inc", "llc", "ltd", "corp", "corporation", "co", "company", "plc", "gmbh", "ag", "sa", "lp", "limited"}
+
+
+def identity_of(n):
+    """Who a record is, so one person or organization stored as several records shows once: people by their name's words
+    in any order without initials (Gordon, Evan and EVAN GORDON), organizations by their name without filler words. The
+    same rule as the server's search (phaneris_api/facts/tools.py identity)."""
+    words = re.findall(r"[a-z0-9]+", str(n.get("label") or "").lower())
+    if n["kind"] == "person":
+        w = sorted(x for x in words if len(x) > 1)
+        return "person:" + " ".join(w) if len(w) >= 2 else None
+    if n["kind"] in ("owner", "company"):
+        w = [x for x in words if x not in ORG_FILLER]
+        return "org:" + " ".join(w) if len("".join(w)) >= 4 else None
+    return None
+
+
+def fold(items):
+    """Members (best first) with the same identity folded into the first, their onward links joined."""
+    out, at = [], {}
+    for m in items:
+        key = identity_of(m["node"])
+        first = at.get(key) if key else None
+        if first is None:
+            out.append(m)
+            if key:
+                at[key] = m
+            continue
+        first.setdefault("also", []).append(m["node"])
+        if "onward" in first and "onward" in m:
+            have = {first["node"]["id"], *(o["node"]["id"] for o in first["onward"])}
+            first["onward"] = first["onward"] + [o for o in m["onward"] if o["node"]["id"] not in have]
+    return out
+
+
+def also_short(also):
+    """'also an author record': the short note for a folded person or organization."""
+    if not also:
+        return ""
+    return "also " + list_words(dict.fromkeys(f"{a['id'].split(':')[0]} record" for a in also))
+
+
 def _links_of(sub, hidden):
     known = {n["id"] for n in sub["nodes"] if n["kind"] not in hidden}
     out = {}
@@ -258,12 +300,12 @@ def read(sub, hidden=()):
 
     def onward_of(i, skip):
         items = [{"node": by_id[j], "link": linkage(rel, out)} for j, rel, out in links.get(i, []) if j not in skip and visible(j)]
-        return sorted(items, key=lambda o: (o["link"]["rank"], _importance(o["node"])))
+        return fold(sorted(items, key=lambda o: (o["link"]["rank"], _importance(o["node"]))))
 
     cited = [i for i in (sub.get("cited") or []) if i in by_id]
     if sub.get("cited") and cited:
         skip = set(cited)
-        members = [{"node": by_id[i], "onward": onward_of(i, skip)} for i in cited if visible(i)]
+        members = fold([{"node": by_id[i], "onward": onward_of(i, skip)} for i in cited if visible(i)])
         ring = {o["node"]["id"] for m in members for o in m["onward"]}
         branch = {"key": "cited", "title": sub.get("list_title") or "Records the answer cited",
                   "meaning": sub.get("list_meaning") or "The records the answer used, with what each of them links to.",
@@ -290,12 +332,13 @@ def read(sub, hidden=()):
         seen.add(j)
     branches = []
     for g in groups.values():
-        g["members"].sort(key=lambda m: _importance(m["node"]))
+        g["members"] = fold(sorted(g["members"], key=lambda m: _importance(m["node"])))
         g["kinds"] = kinds_of([m["node"] for m in g["members"]])
         branches.append(g)
     branches.sort(key=lambda b: (b["rank"], b["title"]))
+    direct = len({m["node"]["id"] for b in branches for m in b["members"]})
     further = sum(1 for n in sub["nodes"] if n["id"] != center_id and n["id"] not in seen and visible(n["id"]))
-    return {"center": center, "cited": False, "branches": branches, "direct": len(seen), "further": further,
+    return {"center": center, "cited": False, "branches": branches, "direct": direct, "further": further,
             "summary": _summarize(center, branches, further)}  # fmt: skip
 
 
@@ -390,6 +433,48 @@ def explain(r, reading):
     else:
         how = f"Linked to {short(r['parent']['node']['label'], 50)}: {r['onward']['link']['one']}."
         onward = []
+    also = (r["member"] if r["type"] == "member" else r["onward"]).get("also") or []
+    if also:
+        lines_also = "Also in the graph as " + list_words(f"{a['id'].split(':')[0]} record {a['id']}" for a in also) + "; shown once here."
+        how = how + "\n" + lines_also
     nxt = ["Enter puts it at the centre"] + (["Right shows its links"] if r["type"] == "member" and r["member"]["onward"] else [])
     nxt += ["d its details"] + (["s its scores"] if n["kind"] == "disclosure" else [])
-    return n["label"], [f"{cap(a_kind(n['kind']))}, {n['id']}.", how, *onward], nxt
+    return n["label"], [f"{cap(a_kind(n['kind']))}, {n['id']}.", *how.split("\n"), *onward], nxt
+
+
+# ------------------------------------------------------------------ a record's profile
+
+
+TYPE_WORDS = {"inventor": "inventor", "author": "author", "asset": "disclosure", "assignee": "owner", "institution": "owner",
+              "cpc_class_pivot": "patent class", "cached_award": "grant or award", "cached_topic": "paper", "offering": "funding round",
+              "exit": "exit"}  # fmt: skip
+
+
+def profile_text(p):
+    """A record's profile (the API's /graph/profile) as Rich text for the window: the facts the graph holds, what it
+    does not record, its history and who and what it links to."""
+    from rich.text import Text
+
+    out = []
+    for f in p.get("facts") or []:
+        out.append(Text.assemble((f"{f['label']}: ", "dim"), str(f["value"])))
+    if p.get("not_recorded"):
+        out.append(Text(f"Not in the graph for this record: {', '.join(p['not_recorded'])}.", style="dim"))
+    items = ((p.get("timeline") or {}).get("items")) or []
+    if items:
+        out += [Text(""), Text("History", style="bold")]
+        for t in items:
+            later = " (after the disclosure date)" if t.get("hindsight") else ""
+            out.append(Text.assemble((f"{t['date']}  ", "dim"), t["what"], (later, "dim")))
+    for sec in p.get("sections") or []:
+        out += [Text(""), Text.assemble((sec["title"], "bold"), (f"  {sec['total']}", "dim"))]
+        for it in sec["items"]:
+            extra = ", ".join(x for x in (it.get("date"), it.get("note")) if x)
+            out.append(Text.assemble("  ", it["name"], (f"  {extra}" if extra else "", "dim")))
+        if sec["total"] > len(sec["items"]):
+            out.append(Text(f"  and {sec['total'] - len(sec['items'])} more", style="dim"))
+    also = p.get("also_seen") or []
+    if also:
+        words = list_words(f"{TYPE_WORDS.get(a.get('type'), a.get('type'))} record {a.get('name') or a['id']}" for a in also)
+        out += [Text(""), Text(f"Also in the graph as {words}.", style="dim")]
+    return Text("\n").join(out) if out else Text("No more details are recorded.", style="dim")

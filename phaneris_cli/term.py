@@ -389,6 +389,8 @@ def _pick(ctx, hits, text):
     ctx.p(ctx.s.bold(f'"{text}" matches {len(hits)} records:'))
     for i, h in enumerate(hits, 1):
         ctx.p(f"  {i:>2}. {h.get('name') or h['id']}  {ctx.s.dim(h.get('type', ''))}  {ctx.s.dim(h['id'])}")
+        if also_seen(h):  # the same person or record found again elsewhere, folded into this one by the server
+            ctx.p(ctx.s.dim(f"      also seen {also_seen(h)}"))
     try:
         pick = input("Number: ").strip()
     except EOFError:
@@ -396,6 +398,18 @@ def _pick(ctx, hits, text):
     if not (pick.isdigit() and 1 <= int(pick) <= len(hits)):
         fail("nothing chosen.")
     return hits[int(pick) - 1]
+
+
+def also_seen(h):
+    """'as an author (author:EVAN GORDON), in the demo graph': where else a merged search record was seen."""
+    parts = []
+    for x in h.get("also_seen") or []:
+        why = str(x.get("why") or "")
+        if why.startswith("the same record in the "):
+            parts.append(why.replace("the same record ", ""))
+        else:
+            parts.append(re.sub(r"^the same (name|organization), ", "", why) + f" ({x.get('id')})")
+    return ", ".join(parts)
 
 
 # ------------------------------------------------------------------ running a code
@@ -1182,7 +1196,7 @@ def graph_map(s, reading, sub, every=False, ident=None):
     """GRAPH as a map: what the record is, then one branch per kind of link with what it means and its records (four
     each unless `every`). Lines of text, fitted to the width."""
     from . import graphview
-    from .graphread import kind_word, kinds_text, short
+    from .graphread import also_short, kind_word, kinds_text, short
 
     w = max(40, s.width)
     out = [*(ln for t in reading["summary"] for ln in textwrap.wrap(t, w)), ""]
@@ -1211,7 +1225,8 @@ def graph_map(s, reading, sub, every=False, ident=None):
         shown = b["members"] if per is None else b["members"][:per]
         for m in shown:
             n = m["node"]
-            more = f"  {len(m['onward'])} more link{'' if len(m['onward']) == 1 else 's'}" if m["onward"] else ""
+            notes = [f"{len(m['onward'])} more link{'' if len(m['onward']) == 1 else 's'}" if m["onward"] else "", also_short(m.get("also"))]
+            more = ("  " + ", ".join(x for x in notes if x)) if any(notes) else ""
             tail = f"  {n['id']}{more}"
             room = w - len(stem) - 4
             label = fit(short(n["label"], 200), min(60, room - len(tail)) if room - len(tail) > 16 else room)

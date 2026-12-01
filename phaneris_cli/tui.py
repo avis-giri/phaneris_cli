@@ -510,7 +510,7 @@ class GraphView(Vertical, can_focus=True):
         Binding("shift+tab", "cycle(-1)", priority=True, show=False), Binding("enter", "recentre", show=False),
         Binding("v", "mode", "Map or picture"), Binding("e", "expand", "Add links"), Binding("f", "filter", "Kinds"),
         Binding("l", "labels", "Labels", show=False), Binding("t", "depth", "1 or 2 links"),
-        Binding("d", "brief", "Details"), Binding("o", "open('OWN')", show=False), Binding("c", "open('CLS')", show=False),
+        Binding("d", "brief", "Profile"), Binding("o", "open('OWN')", show=False), Binding("c", "open('CLS')", show=False),
         Binding("s", "open('SCR')", show=False),
     ] + [Binding(str(i), f"toggle_kind({i})", show=False) for i in range(1, 10)]  # fmt: skip
 
@@ -618,6 +618,7 @@ class GraphView(Vertical, can_focus=True):
                 self.cursor = self.rows[0]["key"]
             self.query_one("#map", Static).update(self.map_text(theme))
             self._scroll_to_cursor()
+            self._schedule_profile()
             if not self.filtering:
                 self._guide()
         self.query_one("#info", Static).update(self.info(theme))
@@ -631,7 +632,7 @@ class GraphView(Vertical, can_focus=True):
         return next((i for i, r in enumerate(self.rows) if r["key"] == self.cursor), 0)
 
     def map_text(self, theme):
-        from .graphread import kind_word
+        from .graphread import also_short, kind_word
 
         def mark(kind):
             rgb = graphview.kind_rgb(theme, kind)
@@ -652,7 +653,8 @@ class GraphView(Vertical, can_focus=True):
             elif t == "member":
                 m, n = r["member"], r["member"]["node"]
                 caret = ("▾ " if r["open"] else "▸ ") if m["onward"] else "  "
-                extra = f"  {len(m['onward'])} more link{'' if len(m['onward']) == 1 else 's'}" if m["onward"] else ""
+                notes = [f"{len(m['onward'])} more link{'' if len(m['onward']) == 1 else 's'}" if m["onward"] else "", also_short(m.get("also"))]
+                extra = ("  " + ", ".join(x for x in notes if x)) if any(notes) else ""
                 line = Text.assemble("      ", (caret, "dim"), mark(n["kind"]), " ", n["label"], (extra, "dim"))
             else:
                 n = r["onward"]["node"]
@@ -901,21 +903,35 @@ class GraphView(Vertical, can_focus=True):
         if n:
             self._brief(n["id"])
 
-    @work(thread=True)
-    def _brief(self, ident):
+    def _schedule_profile(self):
+        """Resting on a record for a moment opens its profile; moving quickly through the map asks for nothing."""
+        n = self.current_node() if self.mode == "map" else None
+        ident = n["id"] if n and self.cur() and self.cur()["type"] in ("center", "member", "onward") else None
+        if ident == getattr(self, "_resting", None):
+            return
+        self._resting = ident
+        timer = getattr(self, "_rest_timer", None)
+        if timer:
+            timer.stop()
+        if ident and not (self.brief_of and self.brief_of[0] == ident):
+            self._rest_timer = self.set_timer(0.65, lambda: self._brief(ident, True))
+
+    @work(thread=True, group="profile")
+    def _brief(self, ident, quiet=False):
+        from .graphread import profile_text
+
         ctx = self.ctx()
         try:
-            rec = self.app.api.get("/graph/record?" + term._context_query(ctx, node=ident, _bounded=True))
+            res = self.app.api.get("/graph/profile?" + term._context_query(ctx, node=ident, _bounded=True))
         except ApiError as e:
-            return self.app.call_from_thread(self.app.notify, e.message, severity="warning")
-        r = rec.get("record") or {}
-        lines = [Text(r.get("name") or ident, style="bold"), Text(f"{r.get('type', '')} in {rec.get('graph', '')}", style="dim")]
-        for k, v in list((r.get("fields") or {}).items())[:14]:
-            val = term._value(v)
-            if val is not None and k not in ("type", "label"):
-                lines.append(Text.assemble((k.replace("_", " ") + ": ", "dim"), str(val)[:200]))
+            if not quiet:
+                self.app.call_from_thread(self.app.notify, e.message, severity="warning")
+            return
+        p = res.get("profile")
+        if not p:
+            return
         self.filtering = False
-        self.app.call_from_thread(self._show_brief, ident, Text("\n").join(lines))
+        self.app.call_from_thread(self._show_brief, ident, profile_text(p))
 
     def _show_brief(self, ident, text):
         self.brief_of = (ident, text)

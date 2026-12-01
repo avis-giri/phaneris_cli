@@ -74,3 +74,43 @@ def test_rows_and_the_guide(per):
     head, lines, nxt = gr.explain(next(x for x in rows if x["type"] == "member"), r)
     assert head == "Neuromodulation devices" and "A patent, pat:1." in lines and "It links on to 2 people and 1 patent class." in lines
     assert nxt[0] == "Enter puts it at the centre"
+
+
+def test_one_person_stored_as_an_inventor_and_an_author_shows_once():
+    sub = disclosure_graph()
+    sub["nodes"] += [{"id": "author:EVAN GORDON", "kind": "person", "label": "EVAN GORDON", "depth": 1, "degree": 1},
+                     {"id": "inv:c", "kind": "person", "label": "Gordon, Evan", "depth": 1, "degree": 3}]  # fmt: skip
+    sub["edges"] += [
+        {"from": "T-1", "to": "author:EVAN GORDON", "relation": "invented_by"},
+        {"from": "T-1", "to": "inv:c", "relation": "invented_by"},
+    ]
+    r = gr.read(sub)
+    inventors = next(b for b in r["branches"] if b["title"] == "Inventors")
+    assert [m["node"]["id"] for m in inventors["members"]] == ["inv:a", "inv:c"]
+    assert [a["id"] for a in inventors["members"][1]["also"]] == ["author:EVAN GORDON"] and "2 inventors" in r["summary"][1]
+    row = next(x for x in gr.rows(r, {gr.branch_key(inventors)}) if x["key"].endswith(":inv:c"))
+    assert "Also in the graph as author record author:EVAN GORDON; shown once here." in gr.explain(row, r)[1]
+    assert gr.also_short(inventors["members"][1]["also"]) == "also author record"
+
+
+def test_a_merged_search_record_says_where_else_it_was_seen():
+    from phaneris_cli import term
+
+    h = {"id": "inventor:1", "also_seen": [{"id": "author:EVAN GORDON", "why": "the same name, as author"},
+                                           {"id": "inventor:1", "why": "the same record in the demo graph"}]}  # fmt: skip
+    assert term.also_seen(h) == "as author (author:EVAN GORDON), in the demo graph"
+
+
+def test_a_profile_reads_as_text_and_names_what_is_not_recorded():
+    p = {"id": "pat:1", "type": "patent", "name": "Neuromodulation", "facts": [{"label": "Claims", "value": "20"}],
+         "not_recorded": [],
+         "timeline": {"items": [{"date": "2018-03-02", "what": "filed"}, {"date": "2021-07-06", "what": "granted", "hindsight": True}]},
+         "sections": [{"title": "Inventors", "total": 13, "items": [{"id": "inventor:1", "name": "Gordon, Evan"}]}],
+         "also_seen": []}  # fmt: skip
+    text = gr.profile_text(p).plain
+    assert "Claims: 20" in text and "2018-03-02  filed" in text and "granted (after the disclosure date)" in text
+    assert "Inventors  13" in text and "and 12 more" in text
+    person = {"id": "inventor:1", "type": "inventor", "name": "Gordon, Evan", "facts": [], "not_recorded": ["h-index", "Affiliations"],
+              "timeline": None, "sections": [], "also_seen": [{"id": "author:EVAN GORDON", "type": "author", "name": "EVAN GORDON"}]}  # fmt: skip
+    text = gr.profile_text(person).plain
+    assert "Not in the graph for this record: h-index, Affiliations." in text and "Also in the graph as author record EVAN GORDON." in text
