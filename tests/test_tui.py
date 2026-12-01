@@ -126,7 +126,7 @@ def test_the_map_walks_forward_and_back(server, capsys, monkeypatch):  # noqa: F
             ol.highlighted = ids.index("2|far:1")
             await pilot.press("enter")
             await settle(pilot, app)
-            assert any("Out of reach" in n for n in notes)
+            assert any("Outside what your disclosure connects to" in n and "1 whole-graph question" in n for n in notes)
 
     run(go())
 

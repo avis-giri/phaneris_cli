@@ -798,7 +798,11 @@ class Walker(Horizontal):
         try:
             res = self.app.api.get("/graph/map?" + self._query(node=node))
         except ApiError as e:
-            msg = "Out of reach: lookups reach what your disclosure connects to." if e.code == "out_of_reach" else e.message
+            msg = (
+                "Outside what your disclosure connects to. There is more in the whole knowledge graph, for 1 whole-graph question: /kg"
+                if e.code == "out_of_reach"
+                else e.message
+            )
             self.app.call_from_thread(self.app.notify, msg, severity="warning")
             return
         except Exception as e:  # noqa: BLE001  a failed lookup leaves the map as it was

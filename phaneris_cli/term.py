@@ -244,15 +244,18 @@ def _record(ctx, node, label):
         rec = ctx.api.get("/graph/record?" + _context_query(ctx, node=node))
     except ApiError as e:
         if e.code == "out_of_reach" or e.status == 404:
-            where = f" around {ctx.context}" if ctx.context and ctx.role != "admin" else ""
-            return did_you_mean(
-                ctx,
-                label,
-                (
-                    f"{label} is not within reach{where}.",
-                    "Lookups reach what your disclosure connects to",
-                ),
-            )
+            if ctx.role != "admin":
+                around = ctx.context or "your disclosure"
+                return did_you_mean(
+                    ctx,
+                    label,
+                    (
+                        f"{label} is not within reach around {around}. The whole knowledge graph may hold more about it;"
+                        " asking there uses 1 whole-graph question.",
+                        "",  # the whole-graph question is offered first, so the hint only repeats how to ask it
+                    ),
+                )
+            return did_you_mean(ctx, label, (f"{label} is not in the knowledge graph.", "Check the name or the id"))
         raise
     r = rec.get("record") or {}
     _recent(ctx, node)

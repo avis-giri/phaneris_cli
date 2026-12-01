@@ -1257,8 +1257,12 @@ def test_out_of_reach_hints_read_plainly(server, capsys, monkeypatch):
     signed(server, capsys, monkeypatch)
     run(capsys, "T-1", "DES")
     err = failed(capsys, "pat:999999", "DES")
-    assert "error: pat:999999 is not within reach around T-1. Instead: 1. Ask the whole knowledge graph" in err  # the id as written
-    assert 'next: Lookups reach what your disclosure connects to. Or: Ask the whole knowledge graph: phaneris ask --graph "Who or what' in err
+    assert (
+        "error: pat:999999 is not within reach around T-1. The whole knowledge graph may hold more about it; asking there uses 1"
+        " whole-graph question. Instead: 1. Ask the whole knowledge graph" in err
+    )  # the id as written; nothing is asked until chosen
+    assert 'next: Ask the whole knowledge graph: phaneris ask --graph "Who or what' in err
+    assert not [x for x in Fake.log if x[1] == "/api/explore"]
     Fake.explore_fail = (503, {"error": "Questions are not switched on yet."})
     assert "Questions are being set up on this site; try again later." in failed(capsys, "ask", "Hi?", "--disclosure", "T-1")
 
