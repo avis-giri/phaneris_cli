@@ -1270,7 +1270,16 @@ def test_out_of_reach_hints_read_plainly(server, capsys, monkeypatch):
 def test_graph_in_line_mode_draws_and_gives_json(server, capsys, monkeypatch):
     signed(server, capsys, monkeypatch)
     out = run(capsys, "T-1", "GRAPH")
-    assert "GRAPH  Test one  T-1  5 records, 5 links, two links out" in out and "disclosure 1" in out and "patent 2" in out and "--depth 1" in out
+    assert "GRAPH  Test one  T-1  5 records, 5 links, two links out" in out and "--depth 1" in out
+    # the map: what it is, one branch per kind of link in plain words, how to read it; no braille, no internal names
+    assert "A disclosure. 4 records link to it directly." in out and "└─ Other links  " in out
+    assert "  and " not in out or "│    and " in out or "     and " in out  # "and N more" keeps its indent
+    assert "Label of pat:1  pat:1" in out  # the id stands apart from the name
+    assert "How to read this: each branch is one way records link to it." in out and "linked_to" not in out
+    assert not any(0x2800 <= ord(ch) <= 0x28FF for ch in out)
+    picture = run(capsys, "T-1", "GRAPH", "--picture")  # the drawing, with its legend
+    assert "disclosure 1" in picture and "patents 2" in picture and any(0x2800 <= ord(ch) <= 0x28FF for ch in picture)
+    assert "Without --picture, GRAPH lists them in plain words." in " ".join(picture.split())
     assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1] == {"node": "T-1", "depth": "2", "disclosure": "T-1"}
     data = json.loads(run(capsys, "--json", "inv:a", "GRAPH", "--depth", "2"))
     assert data["center"] == "inv:a" and {"nodes", "edges"} <= set(data)

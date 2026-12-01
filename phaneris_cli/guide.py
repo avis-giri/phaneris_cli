@@ -257,16 +257,23 @@ HIST. Every kept version of a disclosure's score: when it was scored, the deal c
         "graph",
         "The knowledge graph view",
         """
-GRAPH draws the knowledge graph around a disclosure, a person, a patent or any record as nodes and edges: each record is a coloured mark by kind (a star for the disclosure, diamonds for patents, dots for people, squares for owners, triangles for classes, crosses for trials, open diamonds for grants, open squares for papers), each link a line of braille dots. The layout is the same every time for the same records, with the subject at the centre. It shows two links out from the subject, the same reach as GRF, so a disclosure's inventors, authors, trials and grants appear with its patents and owners; the header says which. In the window, t switches between one and two links out, and the legend numbers each kind: press its number to show or hide it.
+GRAPH shows the knowledge graph around a disclosure, a person, a patent or any record as a map in plain words. First a short summary: what the record is, how many records link to it directly and how many are one step further out. Then one branch for each way records link to it, each with what it means and its records, nearest and best connected first:
 
-  phaneris T-000003 GRAPH              two links out, drawn once in the terminal (--depth 1 for one)
-  phaneris "Carl H. June" GRAPH        a person: their patents, co-inventors and owners
-  phaneris T-000003 GRAPH --depth 2    choose: --depth 1 or --depth 2
+  Patents filed on it, Inventors, Owned by, Funded by, Clinical trials, Papers about it, Research field, Disease area,
+  Classes and groups (the patent classes and comparison groups Phaneris finds comparable records through), and
+  Compared with for FTO risk, Technical advantage, Market signal, Translational funding or Capital path.
+
+Branches named Compared with come from scoring: the records Phaneris compared the disclosure with, which the report lists under Compared with. They are not part of its own record. Each record says how many more links it has; put it at the centre to follow them. A disclosure scored after the data import has no record of its own yet, so its related records stand in as one list.
+
+  phaneris T-000003 GRAPH              the map, two links out (--depth 1 for one); four records a branch
+  phaneris T-000003 GRAPH --all        every record in every branch
+  phaneris "Carl H. June" GRAPH        a person: what they invented, their co-inventors and owners
+  phaneris T-000003 GRAPH --picture    the same records drawn as nodes and links on a braille canvas
   phaneris --json T-000003 GRAPH        the nodes and edges as data
 
-In the window it is a pane you can move around: arrows pan, + and - zoom, 0 resets the view, Tab and Shift-Tab move the selection to the next record (nearest first), Enter re-centres on the selected record (a new graph around it), e expands it one more step into the same graph, f filters kinds (then 1 to 9 to show or hide each), l turns labels on or off, d shows the record's brief beside the graph, and o, c, s open its timeline (OWN), class trends (CLS) or scores (SCR) where they apply. A click selects the nearest record. The selected record's links are highlighted with their relation names.
+In the window GRAPH opens on the map with a guide beside it that says what the selected branch or record is and what you can do next. Up and Down move, Right opens a branch or a record's own links, Left closes, Enter opens a branch or puts a record at the centre (a new graph around it), and a double click does the same. v switches to the picture: arrows pan, + and - zoom, 0 resets the view, Tab and Shift-Tab move the selection to the next record (nearest first), Enter re-centres, l turns labels on or off. In both, t switches between one and two links out, e adds the selected record's own links to this graph, d shows its details, o, c, s open its timeline (OWN), class trends (CLS) or scores (SCR) where they apply, f lists the kinds and 1 to 9 show or hide one.
 
-g opens the graph from anywhere: on a record in REL or in an answer's cited records, on a disclosure on the welcome pane, on any screen of a record or disclosure, and in the GRF map. In an answer, G (with the cited records in focus) draws all the records the answer cited, their links and their one-step links.
+g opens the graph from anywhere: on a record in REL or in an answer's cited records, on a disclosure on the welcome pane, on any screen of a record or disclosure, and in the GRF map. In an answer, G (with the cited records in focus) shows all the records the answer cited, their links and their one-step links.
 
 Who sees what: office users and developers see only what the disclosure in use connects to, exactly as every lookup, never another institution's disclosures; administrators see the whole graph. A graph shows at most 150 records by default (300 at most, the nearest and best-connected first) and says how many of each kind it left out. Each graph, re-centre or expansion is one lookup (300 an hour). The whole graph is the /kg question.
 """,

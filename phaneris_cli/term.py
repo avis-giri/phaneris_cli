@@ -1143,6 +1143,9 @@ def subgraph(ctx, subject, depth=None, limit=None):
         ids = [r["id"] for g in related(ctx, node)["groups"] for r in g["records"]]
         sub = subgraph_of(ctx, ids, node, limit)
         sub["center"] = sub["nodes"][0]["id"] if sub["nodes"] else node
+        sub["list_title"] = f"Records related to {node}"
+        sub["list_meaning"] = (f"{node} has no record of its own in the knowledge graph yet (it was scored after the data import), "
+                               "so the records related to it stand in.")  # fmt: skip
     return sub
 
 
@@ -1161,17 +1164,72 @@ def subgraph_of(ctx, ids, disclosure=None, limit=None):
 def graph_footer(s, sub, hidden=(), numbered=False):
     """The legend: each kind with its mark and count; numbered in the window, where the number shows or hides it."""
     from . import graphview
+    from .graphread import kind_word
 
     parts = []
     for i, (kind, n, off) in enumerate(graphview.legend(sub, hidden), 1):
-        glyph = graphview.GLYPH[kind] if s.color else graphview.PLAIN_GLYPH[kind]
-        text = (f"{i} " if numbered else "") + f"{glyph} {kind} {n}" + (" (hidden)" if off else "")
+        glyph = graphview.GLYPH.get(kind, "•") if s.color else graphview.PLAIN_GLYPH.get(kind, ".")
+        text = (f"{i} " if numbered else "") + f"{glyph} {kind_word(kind, n)} {n}" + (" (hidden)" if off else "")
         parts.append(s.rgb(graphview.kind_rgb(s.theme, kind), text) if s.color else text)
     line = "  ".join(parts)
     if sub.get("truncated"):
-        left = ", ".join(f"{n} {k}" for k, n in sorted((sub.get("left_out") or {}).items()))
+        left = ", ".join(f"{n} {kind_word(k, n)}" for k, n in sorted((sub.get("left_out") or {}).items()))
         line += s.dim(f"   showing {len(sub['nodes'])} nearest; left out: {left}")
     return line
+
+
+def graph_map(s, reading, sub, every=False, ident=None):
+    """GRAPH as a map: what the record is, then one branch per kind of link with what it means and its records (four
+    each unless `every`). Lines of text, fitted to the width."""
+    from . import graphview
+    from .graphread import kind_word, kinds_text, short
+
+    w = max(40, s.width)
+    out = [*(ln for t in reading["summary"] for ln in textwrap.wrap(t, w)), ""]
+
+    def mark(kind):
+        glyph = graphview.GLYPH.get(kind, "•") if s.color else graphview.PLAIN_GLYPH.get(kind, ".")
+        return s.rgb(graphview.kind_rgb(s.theme, kind), glyph) if s.color else glyph
+
+    def fit(text, room):  # cut to the room, keeping its spacing (short() also tidies whitespace, which joins the pieces)
+        room = max(8, room)
+        return text if len(text) <= room else text[: room - 1] + "…"
+
+    c = reading["center"]
+    if c and not reading["cited"]:
+        tail = f"  {kind_word(c['kind'])}, {c['id']}"
+        out.append(f"{mark(c['kind'])} {s.bold(fit(short(c['label'], 200), w - 2 - len(tail)))}{s.dim(tail)}")
+    per = None if every else 4
+    for i, b in enumerate(reading["branches"]):
+        last = i == len(reading["branches"]) - 1
+        stem = "   " if last else "│  "
+        out.append(s.dim("│"))
+        kinds = "  " + kinds_text(b["kinds"])
+        title = fit(b["title"], w - 3 - len(kinds))
+        out.append(s.dim("└─ " if last else "├─ ") + s.bold(title) + s.dim(fit(kinds, w - 3 - len(title))))
+        out += [s.dim(stem + ln) for ln in textwrap.wrap(b["meaning"], max(20, w - 3))]
+        shown = b["members"] if per is None else b["members"][:per]
+        for m in shown:
+            n = m["node"]
+            more = f"  {len(m['onward'])} more link{'' if len(m['onward']) == 1 else 's'}" if m["onward"] else ""
+            tail = f"  {n['id']}{more}"
+            room = w - len(stem) - 4
+            label = fit(short(n["label"], 200), min(60, room - len(tail)) if room - len(tail) > 16 else room)
+            rest = fit(tail, room - len(label))
+            out.append(s.dim(stem + "  ") + f"{mark(n['kind'])} {label}" + s.dim(rest))
+        left = len(b["members"]) - len(shown)
+        if left > 0:
+            hint = f": phaneris {arg(ident)} GRAPH --all" if ident else ""
+            out.append(s.dim(fit(f"{stem}  and {left} more{hint}", w)))
+    out.append("")
+    notes = ["How to read this: each branch is one way records link to it. Type a record's id and GRAPH to put it at the centre."]
+    if any(b["comparison"] for b in reading["branches"]):
+        notes.append("Branches named Compared with come from scoring: records Phaneris compared it with, not part of its own record.")
+    if sub.get("truncated"):
+        left = ", ".join(f"{n} {kind_word(k, n)}" for k, n in sorted((sub.get("left_out") or {}).items()))
+        notes.append(f"Showing the {len(sub['nodes'])} nearest records; left out: {left}.")
+    out += [s.dim(ln) for t in notes for ln in textwrap.wrap(t, w)]
+    return out
 
 
 def screen_graph(ctx, subject):
@@ -1186,17 +1244,27 @@ def screen_graph(ctx, subject):
     if not sub["nodes"]:
         ctx.p("Nothing in the knowledge graph is linked to it within reach.")
         return
-    cols = max(40, s.width)
-    rows = int(ctx.opts.get("rows") or max(14, min(40, cols // 3)))
-    pos = graphview.layout(sub["nodes"], sub["edges"], sub.get("center"))
-    cells, _ = graphview.render(sub, pos, cols, rows, s.theme, selected=sub.get("center"), color=s.color)
-    for line in graphview.to_ansi(cells, s):
-        ctx._emit(line)
-    ctx.p(graph_footer(s, sub))
     ident = subject.get("id") or subject.get("node")
+    picture = bool(ctx.opts.get("picture"))
+    if picture:
+        cols = max(40, s.width)
+        rows = int(ctx.opts.get("rows") or max(14, min(40, cols // 3)))
+        pos = graphview.layout(sub["nodes"], sub["edges"], sub.get("center"))
+        cells, _ = graphview.render(sub, pos, cols, rows, s.theme, selected=sub.get("center"), color=s.color)
+        for line in graphview.to_ansi(cells, s):
+            ctx._emit(line)
+        ctx.p(graph_footer(s, sub))
+        ctx.p(s.dim("The highlighted lines are the links of the record at the centre. Without --picture, GRAPH lists them in plain words."))
+    else:
+        from .graphread import read
+
+        for line in graph_map(s, read(sub), sub, bool(ctx.opts.get("all")), ident):
+            ctx._emit(line)
     other = 1 if str(sub.get("depth", 1)) == "2" else 2
-    ctx.p(s.dim(f"{depth_words(other).capitalize()}: phaneris {arg(ident)} GRAPH --depth {other}. "
-                f"In the window: pan, zoom, select, expand (phaneris tui {arg(ident)} GRAPH)."))  # fmt: skip
+    flag = " --picture" if picture else ""
+    ctx.p(s.dim(f"{depth_words(other).capitalize()}: phaneris {arg(ident)} GRAPH --depth {other}{flag}. "
+                + (f"The map: phaneris {arg(ident)} GRAPH. " if picture else f"The picture: phaneris {arg(ident)} GRAPH --picture. ")
+                + f"To walk it: phaneris tui {arg(ident)} GRAPH."))  # fmt: skip
 
 
 def screen_usage(ctx, subject):

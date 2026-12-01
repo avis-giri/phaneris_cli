@@ -67,7 +67,7 @@ def test_rendering_at_two_sizes():
         out = text(cells)
         assert "★" in out and "◆" in out and "●" in out and "▲" in out  # a glyph per kind
         assert "A held patent" in out and "Test one" in out  # labels
-        assert "protected by" in out or "invented by" in out  # the selected node's relations
+        assert "disclosure it protects" in out or "inventor" in out  # the selected node's links, in plain words
         assert any(0x2800 < ord(ch) <= 0x28FF for ch in out)  # edges as braille dots
     cells, at = gv.render(s, pos, 100, 30, labels=False, hidden={"class"})
     assert "cpc:A01B" not in at and "Test one" not in text(cells)

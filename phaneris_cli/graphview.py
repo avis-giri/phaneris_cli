@@ -10,20 +10,21 @@ used by the window (GRAPH pane) and by the line mode (phaneris ID GRAPH).
 import math
 import random
 
+from .graphread import linkage
 from .style import THEMES
 
-KINDS = ("disclosure", "patent", "person", "owner", "company", "class", "trial", "grant", "funding", "deal", "paper", "topic", "other")
+KINDS = ("disclosure", "patent", "person", "owner", "company", "class", "trial", "grant", "funding", "deal", "paper", "topic", "group", "other")
 GLYPH = {"disclosure": "★", "patent": "◆", "person": "●", "owner": "■", "class": "▲", "trial": "✚", "grant": "◇", "paper": "□",
-         "company": "▣", "funding": "▼", "deal": "◈", "topic": "○", "other": "•"}  # fmt: skip
+         "company": "▣", "funding": "▼", "deal": "◈", "topic": "○", "group": "◎", "other": "•"}  # fmt: skip
 PLAIN_GLYPH = {"disclosure": "*", "patent": "P", "person": "o", "owner": "#", "class": "^", "trial": "+", "grant": "G", "paper": "=",
-               "company": "C", "funding": "$", "deal": "D", "topic": "t", "other": "."}  # fmt: skip
+               "company": "C", "funding": "$", "deal": "D", "topic": "t", "group": "@", "other": "."}  # fmt: skip
 ROLE = {"disclosure": "bad", "patent": "accent", "person": "good", "owner": "warn"}
 EXTRA = {
     "phaneris": {"class": (110, 180, 230), "trial": (230, 140, 200), "grant": (205, 205, 120), "paper": (180, 180, 195),
-                 "company": (200, 162, 122), "funding": (163, 217, 119), "deal": (224, 122, 114), "topic": (179, 166, 217),
+                 "company": (200, 162, 122), "funding": (163, 217, 119), "deal": (224, 122, 114), "topic": (179, 166, 217), "group": (94, 234, 212),
                  "other": (124, 134, 149), "edge": (82, 90, 104), "label": (200, 204, 212)},
     "amber": {"class": (255, 160, 60), "trial": (255, 214, 102), "grant": (230, 150, 0), "paper": (200, 140, 30),
-              "company": (255, 190, 90), "funding": (220, 160, 40), "deal": (255, 120, 40), "topic": (190, 130, 20),
+              "company": (255, 190, 90), "funding": (220, 160, 40), "deal": (255, 120, 40), "topic": (190, 130, 20), "group": (230, 180, 70),
               "other": (166, 112, 0), "edge": (110, 74, 0), "label": (255, 176, 0)},
 }  # fmt: skip
 SEED = 7
@@ -295,7 +296,7 @@ def render(sub, positions, cols, rows, theme="phaneris", view=None, selected=Non
     for e in mine[:8]:
         a, b = at.get(e["from"]), at.get(e["to"])
         if a and b:
-            rel = short(e["relation"].replace("_", " "), 16)
+            rel = short(linkage(e["relation"], e["from"] == selected)["one"], 22)  # the link in plain words, from the selection's side
             r, c = (a[0] + b[0]) // 2, (a[1] + b[1]) // 2 - len(rel) // 2
             if canvas.free(r, c, len(rel)):
                 canvas.put(r, c, rel, sel_rgb, False, rank=3)

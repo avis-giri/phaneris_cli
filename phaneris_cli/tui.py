@@ -466,16 +466,36 @@ class RelatedView(Vertical):
             self._open(node.data, code)
 
 
+class _MapLines(Static):
+    """The map's rows; a click selects one, a double click puts its record at the centre."""
+
+    def __init__(self, graph, **kw):
+        super().__init__("", **kw)
+        self.graph = graph
+
+    def on_click(self, event):
+        self.graph.click_row(event.y, event.chain)
+
+
 class GraphView(Vertical, can_focus=True):
-    """GRAPH in the window: the knowledge graph as nodes and edges (graphview.py), drawn for the pane's size.
-    Arrows pan, + and - zoom, 0 resets, Tab and Shift-Tab move the selection (nearest first), Enter re-centres on it,
-    e expands it one step, f filters kinds (then 1 to 9), l labels, d its brief, o / c / s open OWN / CLS / SCR.
-    A click selects the nearest node. Everything stays within the reach of the disclosure in use (admins: anywhere)."""
+    """GRAPH in the window: the knowledge graph around a record as a guided map (one branch per kind of link, in plain
+    words, from graphread.py) with a guide beside it that says what the selection is and what to do next, or, with v, as
+    a picture (graphview.py: nodes and links on a braille canvas). The same rules as the browser terminal's window.
+
+    Map: Up and Down move, Right opens a branch or a record's links, Left closes, Enter opens a branch or puts a record at
+    the centre, PageUp/PageDown/Home/End jump. Picture: arrows pan, + and - zoom, 0 resets, Tab and Shift-Tab move the
+    selection (nearest first), Enter re-centres, l labels. Both: v map or picture, t one or two links out, e adds the
+    selected record's links, d its details, o / c / s open OWN / CLS / SCR, f lists kinds and 1 to 9 show or hide one.
+    Everything stays within the reach of the disclosure in use (admins: anywhere)."""
 
     DEFAULT_CSS = """
     GraphView { padding: 0 1; }
     GraphView #canvas-row { height: 1fr; }
-    GraphView #canvas { width: 1fr; height: 1fr; }
+    GraphView #mapbox { width: 1fr; height: 1fr; }
+    GraphView #map { width: 100%; }
+    GraphView #canvas { width: 1fr; height: 1fr; display: none; }
+    GraphView.-picture #mapbox { display: none; }
+    GraphView.-picture #canvas { display: block; }
     GraphView #side { width: 42; display: none; padding: 0 1; border-left: solid $panel-lighten-2; }
     GraphView #side.-show { display: block; }
     GraphView #info { height: auto; max-height: 3; color: $text-muted; }
@@ -483,12 +503,14 @@ class GraphView(Vertical, can_focus=True):
     BINDINGS = [
         Binding("left", "pan(-1, 0)", show=False), Binding("right", "pan(1, 0)", show=False),
         Binding("up", "pan(0, -1)", show=False), Binding("down", "pan(0, 1)", show=False),
+        Binding("pageup", "move(-10)", show=False), Binding("pagedown", "move(10)", show=False),
+        Binding("home", "move(-100000)", show=False), Binding("end", "move(100000)", show=False),
         Binding("plus,equals_sign", "zoom(1.25)", "Zoom in", show=False), Binding("minus", "zoom(0.8)", "Zoom out", show=False),
         Binding("0", "reset", show=False), Binding("tab", "cycle(1)", priority=True, show=False),
         Binding("shift+tab", "cycle(-1)", priority=True, show=False), Binding("enter", "recentre", show=False),
-        Binding("e", "expand", "Expand"), Binding("f", "filter", "Filter"), Binding("l", "labels", "Labels"),
-        Binding("t", "depth", "1 or 2 links"),
-        Binding("d", "brief", "Brief"), Binding("o", "open('OWN')", show=False), Binding("c", "open('CLS')", show=False),
+        Binding("v", "mode", "Map or picture"), Binding("e", "expand", "Add links"), Binding("f", "filter", "Kinds"),
+        Binding("l", "labels", "Labels", show=False), Binding("t", "depth", "1 or 2 links"),
+        Binding("d", "brief", "Details"), Binding("o", "open('OWN')", show=False), Binding("c", "open('CLS')", show=False),
         Binding("s", "open('SCR')", show=False),
     ] + [Binding(str(i), f"toggle_kind({i})", show=False) for i in range(1, 10)]  # fmt: skip
 
@@ -499,14 +521,20 @@ class GraphView(Vertical, can_focus=True):
         self.view = graphview.View()
         self.labels, self.hidden, self.filtering = True, set(), False
         self.depth, self.centre_node = None, None  # t switches one or two links out; centre_node: after a re-centre
+        self.mode = "map"
+        self.reading, self.rows, self.cursor = None, [], "center"
+        self.open_keys, self.all_keys, self.brief_of = set(), set(), None
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="canvas-row"):
+            with VerticalScroll(id="mapbox"):
+                yield _MapLines(self, id="map")
             yield Static("Loading the graph", id="canvas")
             yield Static("", id="side")
         yield Static("", id="info")
 
     def on_mount(self):
+        self.query_one("#map", Static).update(Text("Loading the graph", style="dim"))
         self.load()
 
     def ctx(self):
@@ -545,81 +573,280 @@ class GraphView(Vertical, can_focus=True):
         self.app.call_from_thread(self._show, sub)
 
     def _message(self, text):
-        self.query_one("#canvas", Static).update(Text(text, style="yellow"))
+        msg = Text(text, style="yellow")
+        self.query_one("#canvas", Static).update(msg)
+        self.query_one("#map", Static).update(msg)
 
     def _show(self, sub, keep=None):
+        from . import graphread as gr
+
         self.sub = sub
         self.pos = graphview.layout(sub["nodes"], sub["edges"], sub.get("center"), fixed=keep)
+        self.reading = gr.read(sub, self.hidden)
         if keep is None:
             self.selected = self.anchor = sub.get("center")
             self.view.reset()
+            self.open_keys, self.all_keys, self.brief_of = gr.first_open(self.reading), set(), None
+            first = self.reading["branches"][0] if self.reading["branches"] else None
+            self.cursor = "center" if self.reading["center"] and not self.reading["cited"] else (gr.branch_key(first) if first else "center")
         self.redraw()
 
     def on_resize(self, event):
         self.redraw()
 
+    def theme(self):
+        return self.app.theme_name if self.app.theme_name in ("phaneris", "amber") else "phaneris"
+
     def redraw(self):
         if not self.sub:
             return
-        canvas = self.query_one("#canvas", Static)
-        cols, rows = max(20, canvas.size.width), max(8, canvas.size.height)
-        theme = self.app.theme_name if self.app.theme_name in ("phaneris", "amber") else "phaneris"
-        cells, self.at = graphview.render(self.sub, self.pos, cols, rows, theme, self.view, self.selected, self.labels, self.hidden)
-        canvas.update(cells_text(cells))
+        from . import graphread as gr
+
+        self.set_class(self.mode == "picture", "-picture")
+        theme = self.theme()
+        if self.mode == "picture":
+            canvas = self.query_one("#canvas", Static)
+            cols, rows = max(20, canvas.size.width), max(8, canvas.size.height)
+            cells, self.at = graphview.render(self.sub, self.pos, cols, rows, theme, self.view, self.selected, self.labels, self.hidden)
+            canvas.update(cells_text(cells))
+            if not self.filtering and not (self.brief_of and self.brief_of[0] == self.selected):
+                self.query_one("#side", Static).remove_class("-show")
+        else:
+            self.reading = gr.read(self.sub, self.hidden)
+            self.rows = gr.rows(self.reading, self.open_keys, all_keys=self.all_keys)
+            if self.rows and not any(r["key"] == self.cursor for r in self.rows):
+                self.cursor = self.rows[0]["key"]
+            self.query_one("#map", Static).update(self.map_text(theme))
+            self._scroll_to_cursor()
+            if not self.filtering:
+                self._guide()
         self.query_one("#info", Static).update(self.info(theme))
+
+    # ------------------------------------------------------------ the map
+
+    def cur(self):
+        return next((r for r in self.rows if r["key"] == self.cursor), self.rows[0] if self.rows else None)
+
+    def index(self):
+        return next((i for i, r in enumerate(self.rows) if r["key"] == self.cursor), 0)
+
+    def map_text(self, theme):
+        from .graphread import kind_word
+
+        def mark(kind):
+            rgb = graphview.kind_rgb(theme, kind)
+            return (graphview.GLYPH.get(kind, "•"), f"rgb({rgb[0]},{rgb[1]},{rgb[2]})")
+
+        lines = []
+        for r in self.rows:
+            t = r["type"]
+            if t == "center":
+                n = r["node"]
+                line = Text.assemble(mark(n["kind"]), " ", (n["label"], "bold"), ("  " + kind_word(n["kind"]), "dim"))
+            elif t == "branch":
+                b = r["branch"]
+                line = Text.assemble("  ", ("▾ " if r["open"] else "▸ ", "dim"), (b["title"], "" if b["comparison"] else "bold"),
+                                     (f"  {len(b['members'])}", "dim"))  # fmt: skip
+            elif t == "more":
+                line = Text(f"        and {r['left']} more", style="dim")
+            elif t == "member":
+                m, n = r["member"], r["member"]["node"]
+                caret = ("▾ " if r["open"] else "▸ ") if m["onward"] else "  "
+                extra = f"  {len(m['onward'])} more link{'' if len(m['onward']) == 1 else 's'}" if m["onward"] else ""
+                line = Text.assemble("      ", (caret, "dim"), mark(n["kind"]), " ", n["label"], (extra, "dim"))
+            else:
+                n = r["onward"]["node"]
+                line = Text.assemble("            ", mark(n["kind"]), " ", n["label"], ("  " + r["onward"]["link"]["one"], "dim"))
+            line.no_wrap, line.overflow = True, "ellipsis"
+            if r["key"] == self.cursor:
+                line.stylize("reverse")
+            lines.append(line)
+        out = Text("\n").join(lines)
+        out.no_wrap, out.overflow = True, "ellipsis"
+        return out
+
+    def _scroll_to_cursor(self):
+        from textual.geometry import Region
+
+        try:
+            self.query_one("#mapbox", VerticalScroll).scroll_to_region(Region(0, self.index(), 1, 1), animate=False)
+        except Exception:  # noqa: BLE001  before the first layout there is nothing to scroll
+            pass
+
+    def _guide(self):
+        from . import graphread as gr
+
+        side = self.query_one("#side", Static)
+        if not self.reading or self.size.width < 100:
+            side.remove_class("-show")
+            return
+        head, lines, nxt = gr.explain(self.cur(), self.reading)
+        parts = [Text(head, style="bold"), *(Text(x) for x in lines)]
+        node = gr.row_node(self.cur())
+        if self.brief_of and node and self.brief_of[0] == node["id"]:
+            parts += [Text(""), self.brief_of[1]]
+        if nxt:
+            parts += [Text(""), Text(". ".join(nxt) + ".", style="dim")]
+        side.update(Text("\n").join(parts))
+        side.add_class("-show")
+
+    def click_row(self, y, chain=1):
+        if self.mode != "map" or not (0 <= y < len(self.rows)):
+            return
+        r = self.rows[y]
+        self.cursor = r["key"]
+        if r["type"] == "branch":
+            self.open_keys ^= {r["key"]}
+        elif chain >= 2 and r["type"] in ("member", "onward"):
+            return self.recentre_on(self.current_node())
+        self.focus()
+        self.redraw()
+
+    def action_move(self, step):
+        if self.mode != "map" or not self.rows:
+            return
+        i = max(0, min(len(self.rows) - 1, self.index() + int(step)))
+        self.cursor = self.rows[i]["key"]
+        self.redraw()
+
+    def _right(self):
+        r = self.cur()
+        if not r:
+            return
+        openable = r["type"] == "branch" or (r["type"] == "member" and r["member"]["onward"])
+        if openable and r["key"] not in self.open_keys:
+            self.open_keys.add(r["key"])
+            self.redraw()
+        elif openable:
+            self.action_move(1)
+
+    def _left(self):
+        from . import graphread as gr
+
+        r = self.cur()
+        if not r:
+            return
+        if r["type"] in ("branch", "member") and r["key"] in self.open_keys:
+            self.open_keys.discard(r["key"])
+        elif r["type"] in ("member", "more"):
+            self.cursor = gr.branch_key(r["branch"])
+        elif r["type"] == "onward":
+            self.cursor = r["key"].split(">", 1)[0]
+        elif r["type"] == "branch":
+            self.cursor = "center"
+        self.redraw()
+
+    def current_node(self):
+        from . import graphread as gr
+
+        if self.mode == "map":
+            return gr.row_node(self.cur())
+        return self.node(self.selected)
+
+    def recentre_on(self, n):
+        if not n or not self.sub:
+            return
+        if n["id"] == self.sub.get("center") and self.cited is None:
+            return self.app.notify("This record is already at the centre.")
+        self.cited = None
+        self.selected = n["id"]
+        self._message(f"Loading the graph around {n['label'][:60]}")
+        self.load(n["id"])
+
+    # ------------------------------------------------------------ both
 
     def info(self, theme):
         s = Style(color=True, theme=theme, truecolor=True)
+        if self.cited is None:
+            centre = self.node(self.sub.get("center")) or {}
+            name = " ".join(str(centre.get("label") or self.sub.get("center")).split())
+            where = f"{term.depth_words(self.sub.get('depth', 1)).capitalize()} from {name}."
+        else:
+            where = "The records the answer cited and their links."
+        if self.mode == "map":
+            keys = ("Up Down move  Right open  Left close  Enter centre on a record  v picture  t one or two links  d details  "
+                    "e add its links")  # fmt: skip
+            return Text.from_ansi(f"{s.bold(where)}\n{s.dim(keys)}")
         legend = term.graph_footer(s, self.sub, self.hidden, numbered=True)
         n = self.node(self.selected)
-        sel = f"{n['label']}  ({n['kind']}, {n['id']}, {n.get('degree', 0)} links)" if n else ""
-        if self.cited is None:
-            sel = f"{term.depth_words(self.sub.get('depth', 1)).capitalize()} from {self.sub.get('center')}.  {sel}"
-        else:
-            sel = f"The records the answer cited and their links.  {sel}"
-        keys = (
-            "t one or two links  1-9 show or hide a kind  arrows pan  + - zoom  0 reset  Tab next  Enter re-centre  "
-            "e expand  l labels  d brief  o c s open"
-        )
-        return Text.from_ansi(f"{legend}\n{s.bold(sel)}\n{s.dim(keys)}")
+        from .graphread import kind_word
+
+        sel = f"{n['label']}  ({kind_word(n['kind'])}, {n['id']}, {n.get('degree', 0)} links)" if n else ""
+        keys = ("v map  t one or two links  1-9 show or hide a kind  arrows pan  + - zoom  0 reset  Tab next  Enter re-centre  "
+                "e add links  l labels  d details")  # fmt: skip
+        return Text.from_ansi(f"{legend}\n{s.bold(where + '  ' + sel)}\n{s.dim(keys)}")
 
     def node(self, ident):
         return next((n for n in (self.sub or {}).get("nodes", []) if n["id"] == ident), None)
 
-    # ------------------------------------------------------------ keys
+    def action_mode(self):
+        if self.mode == "map":  # the picture opens on the record selected in the map
+            n = self.current_node()
+            if n:
+                self.selected = self.anchor = n["id"]
+        self.mode = "picture" if self.mode == "map" else "map"
+        self.filtering = False
+        self.redraw()
+        self.call_after_refresh(self.redraw)  # again once the canvas has its size
 
     def action_pan(self, dx, dy):
+        if self.mode == "map":
+            if int(dy):
+                return self.action_move(int(dy))
+            return self._right() if int(dx) > 0 else self._left()
         self.view.pan(dx, dy)
         self.redraw()
 
     def action_zoom(self, factor):
+        if self.mode == "map":
+            return
         self.view.scale(float(factor))
         self.redraw()
 
     def action_reset(self):
-        if self.filtering:
+        if self.filtering or self.mode == "map":
             return
         self.view.reset()
         self.redraw()
 
     def action_cycle(self, step):
+        if self.mode == "map":
+            return self.action_move(int(step))
         if getattr(self, "anchor", None) not in self.at:
             self.anchor = self.selected
         self.selected = graphview.nearest(self.at, self.selected, int(step), self.anchor)
         self.redraw()
 
     def action_recentre(self):
+        if self.mode == "map":
+            r = self.cur()
+            if not r:
+                return
+            if r["type"] == "branch":
+                self.open_keys ^= {r["key"]}
+            elif r["type"] == "more":
+                from . import graphread as gr
+
+                self.all_keys.add(gr.branch_key(r["branch"]))
+            elif r["type"] == "center":
+                return self.action_brief()
+            else:
+                return self.recentre_on(self.current_node())
+            return self.redraw()
         if self.selected and self.selected != (self.sub or {}).get("center"):
             self.cited = None
             self.load(self.selected)
 
-    @work(thread=True, exclusive=True, group="graph")
     def action_expand(self):
-        if not self.selected:
-            return
+        n = self.current_node()
+        if n:
+            self._expand(n["id"])
+
+    @work(thread=True, exclusive=True, group="graph")
+    def _expand(self, ident):
         ctx = self.ctx()
         try:
-            more = term.subgraph(ctx, {"kind": "record", "node": self.selected, "name": self.selected}, 1)  # one more step
+            more = term.subgraph(ctx, {"kind": "record", "node": ident, "name": ident}, 1)  # one more step
         except ApiError as e:
             return self.app.call_from_thread(self.app.notify, e.message, severity="warning")
         merged = graphview.merge(self.sub, more)
@@ -629,17 +856,22 @@ class GraphView(Vertical, can_focus=True):
         self.filtering = not self.filtering
         side = self.query_one("#side", Static)
         side.set_class(self.filtering, "-show")
-        self._filter_list()
+        if self.filtering:
+            self._filter_list()
+        else:
+            self.redraw()
 
     def _filter_list(self):
         if not self.filtering or not self.sub:
             return
-        theme = self.app.theme_name if self.app.theme_name in ("phaneris", "amber") else "phaneris"
+        from .graphread import kind_word
+
+        theme = self.theme()
         rows = [Text("Kinds: press a number to show or hide, f to close", style="bold")]
         for i, (kind, n, off) in enumerate(graphview.legend(self.sub, self.hidden), 1):
             rgb = graphview.kind_rgb(theme, kind)
-            rows.append(Text.assemble(f"{i}  ", ("[ ] " if off else "[x] "), (graphview.GLYPH[kind], f"rgb({rgb[0]},{rgb[1]},{rgb[2]})"),
-                                      f" {kind} ({n})"))  # fmt: skip
+            rows.append(Text.assemble(f"{i}  ", ("[ ] " if off else "[x] "), (graphview.GLYPH.get(kind, "•"), f"rgb({rgb[0]},{rgb[1]},{rgb[2]})"),
+                                      f" {kind_word(kind, n)} ({n})"))  # fmt: skip
         self.query_one("#side", Static).update(Text("\n").join(rows))
 
     def action_depth(self):
@@ -664,49 +896,48 @@ class GraphView(Vertical, can_focus=True):
         self.labels = not self.labels
         self.redraw()
 
-    @work(thread=True)
     def action_brief(self):
-        if not self.selected:
-            return
+        n = self.current_node()
+        if n:
+            self._brief(n["id"])
+
+    @work(thread=True)
+    def _brief(self, ident):
         ctx = self.ctx()
         try:
-            rec = self.app.api.get("/graph/record?" + term._context_query(ctx, node=self.selected, _bounded=True))
+            rec = self.app.api.get("/graph/record?" + term._context_query(ctx, node=ident, _bounded=True))
         except ApiError as e:
             return self.app.call_from_thread(self.app.notify, e.message, severity="warning")
         r = rec.get("record") or {}
-        lines = [Text(r.get("name") or self.selected, style="bold"), Text(f"{r.get('type', '')} in {rec.get('graph', '')}", style="dim")]
+        lines = [Text(r.get("name") or ident, style="bold"), Text(f"{r.get('type', '')} in {rec.get('graph', '')}", style="dim")]
         for k, v in list((r.get("fields") or {}).items())[:14]:
             val = term._value(v)
             if val is not None and k not in ("type", "label"):
                 lines.append(Text.assemble((k.replace("_", " ") + ": ", "dim"), str(val)[:200]))
         self.filtering = False
-        self.app.call_from_thread(self._side, Text("\n").join(lines))
+        self.app.call_from_thread(self._show_brief, ident, Text("\n").join(lines))
 
-    def _side(self, text):
+    def _show_brief(self, ident, text):
+        self.brief_of = (ident, text)
+        if self.mode == "map" and self.size.width >= 100:
+            return self.redraw()
         side = self.query_one("#side", Static)
         side.update(text)
         side.add_class("-show")
 
     def action_open(self, code):
-        n = self.node(self.selected)
+        n = self.current_node()
         if not n:
             return
+        from .graphread import kind_word
+
         if code == "SCR" and n["kind"] != "disclosure":
-            return self.app.notify("s opens a disclosure's scores; this is a " + n["kind"] + ".", severity="warning")
+            return self.app.notify(f"s opens a disclosure's scores; this is a {kind_word(n['kind'])}.", severity="warning")
         if code == "CLS" and n["kind"] not in ("class", "patent", "disclosure"):
             return self.app.notify("c opens patent class trends: for a class, a patent or a disclosure.", severity="warning")
         ctx = self.ctx()
         line = f"{term.arg(n['id'])} {code}" if n["kind"] == "disclosure" else term._line(ctx, n["id"], code)
         self.app.open_tab(line)
-
-    def on_click(self, event):
-        canvas = self.query_one("#canvas", Static)
-        if not self.at:
-            return
-        x, y = event.screen_x - canvas.region.x, event.screen_y - canvas.region.y
-        self.selected = self.anchor = min(self.at, key=lambda i: (self.at[i][0] - y) ** 2 * 4 + (self.at[i][1] - x) ** 2)
-        self.focus()
-        self.redraw()
 
 
 def cells_text(cells):

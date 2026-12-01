@@ -589,8 +589,11 @@ def test_graph_view_keys(server, capsys, monkeypatch):  # noqa: F811
         async with app.run_test(size=(120, 40)) as pilot:
             await settle(pilot, app)
             g = app.query_one(tui.GraphView)
-            assert len(g.at) == 5 and g.selected == "T-1" and "★" in str(g.query_one("#canvas").render())
+            assert g.mode == "map"
             g.focus()
+            await pilot.press("v")  # the picture
+            await settle(pilot, app)
+            assert len(g.at) == 5 and g.selected == "T-1" and "★" in str(g.query_one("#canvas").render())
             await pilot.press("tab")
             first = g.selected
             assert first != "T-1"
@@ -634,6 +637,31 @@ def test_graph_view_keys(server, capsys, monkeypatch):  # noqa: F811
     run(go())
 
 
+def test_graph_map_walks_with_a_guide(server, capsys, monkeypatch):  # noqa: F811
+    app = make_app(server, capsys, monkeypatch, start="T-1 GRAPH")
+
+    async def go():
+        async with app.run_test(size=(140, 40)) as pilot:
+            await settle(pilot, app)
+            g = app.query_one(tui.GraphView)
+            g.focus()
+            text = str(g.query_one("#map").render())
+            assert "Label of T-1" in text and "Other links" in text and "linked_to" not in text
+            side = lambda: str(g.query_one("#side").render())  # noqa: E731
+            assert "A disclosure, T-1." in side() and "Each branch below is one way records link to it." in side()
+            await pilot.press("down")  # the branch, and what it means
+            assert g.cursor.startswith("b:") and "Records linked to it in other ways." in side()
+            await pilot.press("down")  # a record: what it is, how it links, what to do next
+            assert g.cursor.startswith("m:") and "Enter puts it at the centre" in side()
+            await pilot.press("left", "left")  # up to its branch, then the branch closes
+            assert g.cursor.startswith("b:") and g.cursor not in g.open_keys
+            await pilot.press("right", "down", "enter")  # open again, a record, put it at the centre
+            await settle(pilot, app)
+            assert g.sub["center"] != "T-1" and g.mode == "map"
+
+    run(go())
+
+
 def test_graph_view_uses_the_space(server, capsys, monkeypatch):  # noqa: F811
     for size in ((100, 30), (200, 60)):
         app = make_app(server, capsys, monkeypatch, start="T-1 GRAPH")
@@ -642,6 +670,9 @@ def test_graph_view_uses_the_space(server, capsys, monkeypatch):  # noqa: F811
             async with app.run_test(size=size) as pilot:
                 await settle(pilot, app)
                 g = app.query_one(tui.GraphView)
+                g.focus()
+                await pilot.press("v")
+                await settle(pilot, app)
                 canvas = g.query_one("#canvas")
                 rows = str(canvas.render()).splitlines()
                 assert len(rows) == canvas.size.height and max(len(r) for r in rows) <= canvas.size.width
@@ -665,7 +696,8 @@ def test_an_answers_cited_records_as_one_graph(server, capsys, monkeypatch):  # 
             sent = [x[2] for x in Fake.log if x[0] == "POST" and x[1] == "/api/graph/subgraph"][-1]
             assert sent == {"nodes": ["graph:demo:T-1"], "disclosure": "T-1"}  # within the conversation's disclosure
             g = app.query_one(tui.GraphView)
-            assert g.sub and "T-1" in g.at
+            assert g.sub and g.reading["cited"] and [b["title"] for b in g.reading["branches"]] == ["Records the answer cited"]
+            assert "T-1" in str(g.query_one("#map").render())
             assert any(str(t.label) == "Graph: cited records" for t in app.pane().tabs.query("Tab"))
 
     run(go())
@@ -703,7 +735,7 @@ def test_graph_view_on_a_person_says_two_links_out(server, capsys, monkeypatch):
             await settle(pilot, app)
             g = app.query_one(tui.GraphView)
             assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1]["depth"] == "2"
-            assert "Two links out from inv:a" in str(g.query_one("#info").render())
+            assert "Two links out from Label of inv:a." in str(g.query_one("#info").render())
 
     run(go())
 
