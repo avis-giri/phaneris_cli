@@ -515,6 +515,15 @@ def test_browser_approval_still_works(server, capsys):
     assert "aldermoor" in run(capsys, "whoami")
 
 
+def test_passkey_sign_in_goes_through_the_browser(server, capsys, monkeypatch):
+    url, _ = server
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    out = run(capsys, "--server", url, "login", "--passkey")
+    assert "Sign in with a passkey" in out and "ABCD-EFGH" in out and "Signed in as Pat" in out
+    assert opened == [f"{url}/console/cli?code=ABCD-EFGH"]
+
+
 def test_office_choice_is_sent(server, capsys, monkeypatch):
     url, _ = server
     monkeypatch.setattr("sys.stdin", io.StringIO(SECRET + "\n"))

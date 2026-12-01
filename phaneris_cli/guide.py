@@ -32,7 +32,7 @@ Install (Python 3.10 or newer and pipx), with the full-screen window:
 
 It keeps itself up to date: at most once a day, before a command, it asks the server for the newest version; installed with pipx, it upgrades and runs your command again (otherwise it prints the one command to run). Never in the middle of the window, with --json or from a script. Off: phaneris config auto-update off, or PHANERIS_NO_UPDATE=1.
 
-Sign in: phaneris login asks for your username, your password (not shown) and, if your account uses one, the 6-digit code from your authenticator app. Your password is never stored; the terminal keeps a separate sign-in for at most 30 days. phaneris login --browser approves a code in the console instead.
+Sign in: phaneris login asks for your username, your password (not shown) and, if your account uses one, the 6-digit code from your authenticator app. Your password is never stored; the terminal keeps a separate sign-in for at most 30 days. phaneris login --browser approves a code in the console instead, and phaneris login --passkey does the same with a passkey (fingerprint, face or PIN, no password).
 
 Open the window: type phaneris with no words. It greets you with your office, your disclosures and your question allowance, then Enter opens the window. n stops showing the greeting; phaneris welcome shows it again.
 
@@ -107,7 +107,7 @@ Keys: Ctrl-G whole graph on or off, Ctrl-B buy 100 questions, Ctrl-K or / the ba
         "Every command",
         """
 Account
-  login                 sign in with your username and password (--browser: approve a code in the console)
+  login                 sign in with your username and password (--passkey: with a passkey, in the browser)
   logout                end this sign-in
   whoami [--banner]     who you are signed in as
   version               this program's version and the server's
@@ -160,6 +160,7 @@ phaneris login asks for your username, your password (not shown as you type) and
 
   phaneris login --username jdoe --office aldermoor
   phaneris login --browser          approve a code in the console instead of typing a password
+  phaneris login --passkey          the same, signing in to the console with a passkey
   phaneris login --username jdoe --password-stdin    for scripts, from a secrets manager only
 
 After 5 wrong passwords the username waits 15 minutes, and an address that starts too many sign-ins in an hour has to wait. An account that still has its one-time password must choose its own password in the console first.
@@ -173,6 +174,8 @@ Sessions: see and end your sign-ins on the console's Settings page; administrato
 Idle sign-out: a sign-in not used for 10 minutes ends, in the console and here, and the next command says so; run phaneris login again. The limit comes from the service, so the console and the terminal always agree. The command bar and full-screen mode lock themselves at the limit: they clear the screen, end the sign-in and say why.
 
 Two-step sign-in: if your account uses an authenticator app (required for administrators), phaneris login asks for the 6-digit code after the password; scripts pass it with --code. A recovery code works in its place, once. Set it up on the console's Settings page.
+
+Passkeys: add one on the console's Settings page (Passkeys, Add a passkey); your phone, computer or security key keeps it and unlocks it with your fingerprint, face or PIN. Then phaneris login --passkey opens the browser: choose Sign in with a passkey, then approve the code. A passkey counts as two-step, so no code is asked. In the browser terminal you are already signed in through the console, so a passkey sign-in there covers it too. Only the public key is kept by Phaneris; the private key never leaves your device.
 
 Every sign-in and every ending of one, including idle sign-outs, is recorded with the account, the time and how it was made.
 """,

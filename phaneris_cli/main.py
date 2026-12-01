@@ -34,7 +34,7 @@ Type phaneris with no words to open the Phaneris window: type any name, disclosu
 Ctrl-G asks the whole knowledge graph. See: phaneris guide window.
 
 Account
-  login                 sign in with your username and password (or --browser to approve in the console)
+  login                 sign in with your username and password (--passkey: with a passkey, in the browser)
   logout                end this sign-in
   whoami [--banner]     who you are signed in as
   version               this program's version and the server's
@@ -343,7 +343,11 @@ def browser_login(api, server, name, args, out):
     url = f"{server}/console/cli?code={start['user_code']}"
     if not out.as_json:
         print(f"To sign in, open {url}")
-        print(f"and approve the code {out.s.bold(start['user_code'])} while signed in to the console.")
+        if args.passkey:
+            print("choose Sign in with a passkey there (fingerprint, face or PIN), then approve the code "
+                  f"{out.s.bold(start['user_code'])}.")  # fmt: skip
+        else:
+            print(f"and approve the code {out.s.bold(start['user_code'])} while signed in to the console.")
         print("Waiting for approval (Ctrl-C to stop)...", flush=True)
     if not args.no_browser:
         try:
@@ -1143,6 +1147,7 @@ def build_parser():
     s.add_argument("--password-stdin", action="store_true", help="read the password from standard input, for scripts with a secrets manager")
     s.add_argument("--code", help="the 6-digit two-step code (or a recovery code), when two-step sign-in is on")
     s.add_argument("--browser", action="store_true", help="approve the sign-in in the console instead of typing a password")
+    s.add_argument("--passkey", action="store_true", help="sign in with a passkey: the browser opens, you use the passkey and approve")
     s.add_argument("--no-browser", action="store_true", help="with --browser: only print the link")
     s.add_argument("--name", help="what to call this computer in your list of sign-ins")
     s.set_defaults(fn=cmd_login)
@@ -1506,7 +1511,7 @@ def main(argv=None):
             return
         if not args.file:
             Fail_and_exit(out, Fail("give a JSON file.", "phaneris score disclosure.json (start from: phaneris score --example)"))
-    if args.command == "login" and args.no_browser and not args.browser:
+    if args.command == "login" and (args.no_browser or args.passkey) and not args.browser:
         args.browser = True
     try:
         args.fn(args, out)

@@ -78,6 +78,7 @@ Other ways in:
 ```bash
 phaneris login --username jdoe --office aldermoor     # skip the questions
 phaneris login --browser                              # approve a code in the console instead of typing a password
+phaneris login --passkey                              # the same, signing in to the console with a passkey
 security find-generic-password -s phaneris-jdoe -w | phaneris login --username jdoe --password-stdin   # scripts (macOS keychain)
 ```
 
