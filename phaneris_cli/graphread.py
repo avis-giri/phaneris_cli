@@ -60,7 +60,7 @@ PHRASES = {
     "invented_by": (
         2,
         ("Inventors", "People listed as its inventors.", "inventor", "inventors"),
-        ("Invented by them", "Patents and disclosures that list this person as an inventor.", "record they invented", "records they invented"),
+        ("What they invented", "Patents and disclosures that list this person as an inventor.", "record they invented", "records they invented"),
     ),
     "is_pi": (
         3,
@@ -269,10 +269,41 @@ def fold(items):
 
 
 def also_short(also):
-    """'also an author record': the short note for a folded person or organization."""
+    """'with its patent' or 'also an author record': the short note for a folded record."""
     if not also:
         return ""
-    return "also " + list_words(dict.fromkeys(f"{a['id'].split(':')[0]} record" for a in also))
+    patents = sum(1 for a in also if a.get("kind") == "patent")
+    others = [a for a in also if a.get("kind") != "patent"]
+    parts = [f"with its patent{'' if patents == 1 else 's'}" if patents else "",
+             ("also " + list_words(dict.fromkeys(f"{a['id'].split(':')[0]} record" for a in others))) if others else ""]  # fmt: skip
+    return ", ".join(x for x in parts if x)
+
+
+def fold_patents(members, links):
+    """Within one branch, a patent filed on a disclosure in the same branch is the same invention: shown once, as the
+    disclosure with its patent noted (a person's inventions list both otherwise)."""
+    owner = {}
+    for d in (m for m in members if m["node"]["kind"] == "disclosure"):
+        for j, rel, out in links.get(d["node"]["id"], []):
+            if rel == "protected_by" and out:
+                owner[j] = d
+    if not owner:
+        return members
+    out = []
+    for m in members:
+        d = owner.get(m["node"]["id"]) if m["node"]["kind"] == "patent" else None
+        if d is None:
+            out.append(m)
+            continue
+        d.setdefault("also", []).append(m["node"])
+        have = {d["node"]["id"], m["node"]["id"], *(o["node"]["id"] for o in d["onward"])}
+        d["onward"] = [o for o in d["onward"] if o["node"]["id"] != m["node"]["id"]] + [o for o in m["onward"] if o["node"]["id"] not in have]
+    return out
+
+
+def reach_words(depth):
+    """What one or two links out means, in plain words."""
+    return "its direct links only" if str(depth) == "1" else "its direct links and the records linked to those"
 
 
 def _links_of(sub, hidden):
@@ -332,7 +363,7 @@ def read(sub, hidden=()):
         seen.add(j)
     branches = []
     for g in groups.values():
-        g["members"] = fold(sorted(g["members"], key=lambda m: _importance(m["node"])))
+        g["members"] = fold_patents(fold(sorted(g["members"], key=lambda m: _importance(m["node"]))), links)
         g["kinds"] = kinds_of([m["node"] for m in g["members"]])
         branches.append(g)
     branches.sort(key=lambda b: (b["rank"], b["title"]))
@@ -418,7 +449,7 @@ def explain(r, reading):
     if r["type"] == "center":
         n = r["node"]
         return (n["label"], [f"{cap(a_kind(n['kind']))}, {n['id']}.", *reading["summary"][1:], "Each branch below is one way records link to it."],
-                ["Down arrow to walk the branches", "Right to open one", "d for its details"])  # fmt: skip
+                ["Down arrow to walk the branches", "Right to open one", "d for its profile"])  # fmt: skip
     if r["type"] == "branch":
         b = r["branch"]
         return (f"{b['title']} ({len(b['members'])})", [b["meaning"], cap(kinds_text(b["kinds"])) + "."],
@@ -434,11 +465,15 @@ def explain(r, reading):
         how = f"Linked to {short(r['parent']['node']['label'], 50)}: {r['onward']['link']['one']}."
         onward = []
     also = (r["member"] if r["type"] == "member" else r["onward"]).get("also") or []
-    if also:
-        lines_also = "Also in the graph as " + list_words(f"{a['id'].split(':')[0]} record {a['id']}" for a in also) + "; shown once here."
-        how = how + "\n" + lines_also
+    patents = [a for a in also if a.get("kind") == "patent"]
+    others = [a for a in also if a.get("kind") != "patent"]
+    if patents:
+        which = list_words(f"{short(a['label'], 50)} ({a['id']})" for a in patents)
+        how += f"\nShown with {'its patent' if len(patents) == 1 else 'its patents'} {which}, filed to protect it: one invention, listed once."
+    if others:
+        how += "\nAlso in the graph as " + list_words(f"{a['id'].split(':')[0]} record {a['id']}" for a in others) + "; shown once here."
     nxt = ["Enter puts it at the centre"] + (["Right shows its links"] if r["type"] == "member" and r["member"]["onward"] else [])
-    nxt += ["d its details"] + (["s its scores"] if n["kind"] == "disclosure" else [])
+    nxt += ["d its profile"] + (["s its scores"] if n["kind"] == "disclosure" else [])
     return n["label"], [f"{cap(a_kind(n['kind']))}, {n['id']}.", *how.split("\n"), *onward], nxt
 
 

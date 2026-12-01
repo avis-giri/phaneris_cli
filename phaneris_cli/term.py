@@ -1255,7 +1255,9 @@ def screen_graph(ctx, subject):
     sub = subgraph(ctx, subject, ctx.opts.get("depth"), ctx.opts.get("limit"))
     if ctx.out.as_json:
         return ctx.out.data(sub)
-    heading(ctx, subject, "GRAPH", f"{len(sub['nodes'])} records, {len(sub['edges'])} links, {depth_words(sub.get('depth', 1))}")
+    from .graphread import reach_words
+
+    heading(ctx, subject, "GRAPH", f"{len(sub['nodes'])} records: {reach_words(sub.get('depth', 1))}")
     if not sub["nodes"]:
         ctx.p("Nothing in the knowledge graph is linked to it within reach.")
         return
@@ -1277,7 +1279,7 @@ def screen_graph(ctx, subject):
             ctx._emit(line)
     other = 1 if str(sub.get("depth", 1)) == "2" else 2
     flag = " --picture" if picture else ""
-    ctx.p(s.dim(f"{depth_words(other).capitalize()}: phaneris {arg(ident)} GRAPH --depth {other}{flag}. "
+    ctx.p(s.dim(f"{'Direct links only' if other == 1 else 'Include links of links'}: phaneris {arg(ident)} GRAPH --depth {other}{flag}. "
                 + (f"The map: phaneris {arg(ident)} GRAPH. " if picture else f"The picture: phaneris {arg(ident)} GRAPH --picture. ")
                 + f"To walk it: phaneris tui {arg(ident)} GRAPH."))  # fmt: skip
 

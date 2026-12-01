@@ -735,7 +735,7 @@ def test_graph_view_on_a_person_says_two_links_out(server, capsys, monkeypatch):
             await settle(pilot, app)
             g = app.query_one(tui.GraphView)
             assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1]["depth"] == "2"
-            assert "Two links out from Label of inv:a." in str(g.query_one("#info").render())
+            assert "Label of inv:a: its direct links and the records linked to those." in str(g.query_one("#info").render())
 
     run(go())
 

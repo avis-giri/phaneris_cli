@@ -114,3 +114,22 @@ def test_a_profile_reads_as_text_and_names_what_is_not_recorded():
               "timeline": None, "sections": [], "also_seen": [{"id": "author:EVAN GORDON", "type": "author", "name": "EVAN GORDON"}]}  # fmt: skip
     text = gr.profile_text(person).plain
     assert "Not in the graph for this record: h-index, Affiliations." in text and "Also in the graph as author record EVAN GORDON." in text
+
+
+def test_a_persons_invention_shows_once_with_its_patent_noted():
+    def n(i, kind, label, depth=1):
+        return {"id": i, "kind": kind, "label": label, "depth": depth, "degree": 2}
+
+    sub = {"center": "inv:p", "depth": 2,
+           "nodes": [n("inv:p", "person", "Patti, Gary", 0), n("T-9", "disclosure", "Compositions for tumor treatment"),
+                     n("pat:9", "patent", "COMPOSITIONS FOR TUMOR TREATMENT"), n("T-8", "disclosure", "Scalable metabolomic workflow")],
+           "edges": [{"from": "T-9", "to": "inv:p", "relation": "invented_by"}, {"from": "pat:9", "to": "inv:p", "relation": "invented_by"},
+                     {"from": "T-8", "to": "inv:p", "relation": "invented_by"},
+                     {"from": "T-9", "to": "pat:9", "relation": "protected_by"}]}  # fmt: skip
+    r = gr.read(sub)
+    inventions = r["branches"][0]
+    assert inventions["title"] == "What they invented" and [m["node"]["id"] for m in inventions["members"]] == ["T-9", "T-8"]
+    assert gr.also_short(inventions["members"][0]["also"]) == "with its patent"
+    row = next(x for x in gr.rows(r, {gr.branch_key(inventions)}) if x["key"].endswith(":T-9"))
+    assert any("Shown with its patent COMPOSITIONS FOR TUMOR TREATMENT (pat:9)" in x for x in gr.explain(row, r)[1])
+    assert gr.reach_words(1) == "its direct links only"

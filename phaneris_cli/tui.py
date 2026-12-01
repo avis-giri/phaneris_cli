@@ -508,8 +508,8 @@ class GraphView(Vertical, can_focus=True):
         Binding("plus,equals_sign", "zoom(1.25)", "Zoom in", show=False), Binding("minus", "zoom(0.8)", "Zoom out", show=False),
         Binding("0", "reset", show=False), Binding("tab", "cycle(1)", priority=True, show=False),
         Binding("shift+tab", "cycle(-1)", priority=True, show=False), Binding("enter", "recentre", show=False),
-        Binding("v", "mode", "Map or picture"), Binding("e", "expand", "Add links"), Binding("f", "filter", "Kinds"),
-        Binding("l", "labels", "Labels", show=False), Binding("t", "depth", "1 or 2 links"),
+        Binding("v", "mode", "Map or picture"), Binding("e", "expand", show=False), Binding("f", "filter", "Kinds"),
+        Binding("l", "labels", "Labels", show=False), Binding("t", "depth", "Links of links"),
         Binding("d", "brief", "Profile"), Binding("o", "open('OWN')", show=False), Binding("c", "open('CLS')", show=False),
         Binding("s", "open('SCR')", show=False),
     ] + [Binding(str(i), f"toggle_kind({i})", show=False) for i in range(1, 10)]  # fmt: skip
@@ -758,24 +758,26 @@ class GraphView(Vertical, can_focus=True):
     # ------------------------------------------------------------ both
 
     def info(self, theme):
+        from .graphread import reach_words as gr_reach
+
         s = Style(color=True, theme=theme, truecolor=True)
         if self.cited is None:
             centre = self.node(self.sub.get("center")) or {}
             name = " ".join(str(centre.get("label") or self.sub.get("center")).split())
-            where = f"{term.depth_words(self.sub.get('depth', 1)).capitalize()} from {name}."
+            where = f"{name}: {gr_reach(self.sub.get('depth', 1))}."
         else:
             where = "The records the answer cited and their links."
         if self.mode == "map":
-            keys = ("Up Down move  Right open  Left close  Enter centre on a record  v picture  t one or two links  d details  "
-                    "e add its links")  # fmt: skip
+            keys = ("Up Down move  Right open  Left close  Enter centre on a record  v picture  t direct links only or links of links  "
+                    "d profile")  # fmt: skip
             return Text.from_ansi(f"{s.bold(where)}\n{s.dim(keys)}")
         legend = term.graph_footer(s, self.sub, self.hidden, numbered=True)
         n = self.node(self.selected)
         from .graphread import kind_word
 
         sel = f"{n['label']}  ({kind_word(n['kind'])}, {n['id']}, {n.get('degree', 0)} links)" if n else ""
-        keys = ("v map  t one or two links  1-9 show or hide a kind  arrows pan  + - zoom  0 reset  Tab next  Enter re-centre  "
-                "e add links  l labels  d details")  # fmt: skip
+        keys = ("v map  t direct links only or links of links  1-9 show or hide a kind  arrows pan  + - zoom  0 reset  Tab next  "
+                "Enter re-centre  l labels  d profile")  # fmt: skip
         return Text.from_ansi(f"{legend}\n{s.bold(where + '  ' + sel)}\n{s.dim(keys)}")
 
     def node(self, ident):
@@ -882,7 +884,7 @@ class GraphView(Vertical, can_focus=True):
         if self.cited is not None or not self.sub:
             return  # an answer's graph is its cited records and their links, not a depth
         self.depth = 1 if str(self.sub.get("depth", 2)) == "2" else 2
-        self._message(f"Loading {term.depth_words(self.depth)}")
+        self._message("Showing its direct links only" if self.depth == 1 else "Showing its direct links and the records linked to those")
         self.load(self.centre_node)
 
     def action_toggle_kind(self, number):  # the legend numbers each kind; no need to open the list first
