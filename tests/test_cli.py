@@ -1338,3 +1338,12 @@ def test_a_question_that_runs_too_long_says_so_on_the_command_line(server, capsy
     Fake.explore_fail = HOST_TIMEOUT
     err = failed(capsys, "ask", "Who invented it, and what else did they invent?", "--disclosure", "T-1")
     assert "Traceback" not in err and "longer than the server allows" in err and "Nothing was counted" in err, err
+
+
+def test_a_disclosure_code_on_a_graph_record_says_why_and_names_disclosures_that_work(server, capsys, monkeypatch):
+    signed(server, capsys, monkeypatch)
+    run(capsys, "T-1", "DES")
+    err = failed(capsys, "T-2", "SCR")  # another office's disclosure id: only a record of the graph here
+    assert "T-2 is a record in the knowledge graph, not a scored disclosure in the office you are signed in to" in err
+    assert "Disclosures you can open here: T-1" in err and "phaneris T-2 DES" in err and "Traceback" not in err
+    assert "SCR does not apply to a knowledge graph record" in failed(capsys, "pat:2", "SCR")  # a patent keeps the short answer

@@ -412,6 +412,25 @@ def also_seen(h):
     return ", ".join(parts)
 
 
+def not_a_disclosure_here(ctx, ident, code):
+    """A disclosure code (SCR, WHY, CMP, HIST) on an id that is not one of this office's disclosures: say why in plain
+    words. It may have been deleted in this office, or it may be a record in the knowledge graph never scored here;
+    either way, name the disclosures that work. The same words as the browser terminal."""
+    from .main import disclosure_rows, fail
+
+    data = ctx.api.get("/console")
+    rows = disclosure_rows(data)
+    office = "the office you are signed in to"
+    instead = f"Disclosures you can open here: {', '.join(r['id'] for r in rows[:4])}. " if rows else ""
+    idea = next((i for i in ((data.get("run") or {}).get("ideas") or {}).values() if str(i.get("id", "")).lower() == str(ident).lower()), None)
+    if idea and (data.get("states") or {}).get(idea["id"]) == "deleted":
+        restore = "Restore it on Disclosures, Deleted tab, in the console." if ctx.role == "admin" else "An administrator can restore it."
+        fail(f"{idea['id']} was deleted from {office}, so it has no scores here.",
+             f"{instead}{restore} The knowledge graph record is still there: phaneris {idea['id']} DES")  # fmt: skip
+    fail(f"{ident} is a record in the knowledge graph, not a scored disclosure in {office}, so it has no {code}.",
+         f"{instead}For the record itself: phaneris {arg(ident)} DES or phaneris {arg(ident)} GRAPH")  # fmt: skip
+
+
 # ------------------------------------------------------------------ running a code
 
 
@@ -452,6 +471,9 @@ def run(ctx, tokens):
     if subject["kind"] == "asked":  # the person chose to ask the whole knowledge graph instead; the answer is shown
         return
     allowed = CODES[code][1]
+    looks_disclosure = re.match(r"^T-\d", str(subject.get("node") or "")) or subject.get("type") == "asset"
+    if subject["kind"] == "record" and looks_disclosure and "disclosure" in allowed and "record" not in allowed:
+        not_a_disclosure_here(ctx, subject.get("node") or subject_text, code)
     if subject["kind"] not in allowed:
         what = {"disclosure": "a disclosure", "record": "a knowledge graph record", "class": "a patent class", "none": "no subject"}[subject["kind"]]
         fail(f"{code} does not apply to {what}.", f"See what does: phaneris {subject_text + ' ' if subject_text else ''}HELP")

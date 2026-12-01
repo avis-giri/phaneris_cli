@@ -49,7 +49,7 @@ def test_the_welcome_is_tailored_and_enter_opens_the_window(server, capsys, monk
     assert "Welcome back, Pat." in out and "Aldermoor · Office user · 2 disclosures" in out
     assert "9 of 10 free about your disclosures" in out and "4 of 5 across the whole graph · 0 bought" in out
     assert out.index("Press Enter to open the Phaneris window (full screen)") < out.index("Next")
-    assert "T-000003 SCR    open a disclosure" in out and "/kg QUESTION    ask across" in out and "phaneris guide  everything" in out
+    assert "T-1 SCR         open a disclosure" in out and "/kg QUESTION    ask across" in out and "phaneris guide  everything" in out
     assert max(len(line) for line in out.splitlines()) <= 80  # fits a standard terminal
     assert opened == [("window", None)]
 

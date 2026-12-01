@@ -45,7 +45,9 @@ def facts(api):
     except ApiError:
         out["office"] = out["me"].get("workspace")
     try:
-        out["disclosures"] = len(disclosure_rows(api.get("/console")))
+        rows = disclosure_rows(api.get("/console"))
+        out["disclosures"] = len(rows)
+        out["example"] = rows[0]["id"] if rows else None  # examples name a disclosure this office has
     except (ApiError, KeyError):
         out["disclosures"] = None
     try:
@@ -101,7 +103,8 @@ def lines(s, f, window_available):
     out.append(s.dim("  b line-mode bar   n don't show this again   q quit"))
     out.append("")
     out.append("  " + s.bold("Next"))
-    out.append(f"  {s.accent('T-000003 SCR'.ljust(16))}open a disclosure (or type any name)")
+    if f.get("example"):
+        out.append(f"  {s.accent((f.get('example') + ' SCR').ljust(16))}open a disclosure (or type any name)")
     out.append(f"  {s.accent('/kg QUESTION'.ljust(16))}ask across the whole knowledge graph")
     out.append(f"  {s.accent('phaneris guide'.ljust(16))}everything else, in the terminal")
     return out
