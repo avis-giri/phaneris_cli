@@ -132,4 +132,3 @@ def test_a_persons_invention_shows_once_with_its_patent_noted():
     assert gr.also_short(inventions["members"][0]["also"]) == "with its patent"
     row = next(x for x in gr.rows(r, {gr.branch_key(inventions)}) if x["key"].endswith(":T-9"))
     assert any("Shown with its patent COMPOSITIONS FOR TUMOR TREATMENT (pat:9)" in x for x in gr.explain(row, r)[1])
-    assert gr.reach_words(1) == "its direct links only"

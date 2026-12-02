@@ -1280,7 +1280,9 @@ def test_out_of_reach_hints_read_plainly(server, capsys, monkeypatch):
 def test_graph_in_line_mode_draws_and_gives_json(server, capsys, monkeypatch):
     signed(server, capsys, monkeypatch)
     out = run(capsys, "T-1", "GRAPH")
-    assert "GRAPH  Test one  T-1  5 records: its direct links and the records linked to those" in out and "--depth 1" in out
+    assert "GRAPH  Test one  T-1  5 records\n" in out
+    for gone in ("--depth", "Direct links only", "links of links"):  # no depth switch
+        assert gone not in out, gone
     # the map: what it is, one branch per kind of link in plain words, how to read it; no braille, no internal names
     assert "A disclosure. 4 records link to it directly." in out and "└─ Other links  " in out
     assert "  and " not in out or "│    and " in out or "     and " in out  # "and N more" keeps its indent
@@ -1314,12 +1316,12 @@ def test_graph_of_a_record_with_no_disclosure_open_is_refused_plainly(server, ca
 def test_graph_on_a_person_goes_two_links_out(server, capsys, monkeypatch):
     signed(server, capsys, monkeypatch)
     run(capsys, "T-1", "DES")
-    out = run(capsys, "Ada Shared", "GRAPH")  # an inventor: two links out by default, still one lookup
-    assert "its direct links and the records linked to those" in out and "Direct links only: phaneris inv:a GRAPH --depth 1" in out
+    out = run(capsys, "Ada Shared", "GRAPH")  # an inventor: two links out, still one lookup
+    assert "Direct links only" not in out and "--depth" not in out
     sent = [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"]
     assert sent[-1] == {"node": "inv:a", "depth": "2", "disclosure": "T-1"} and len(sent) == 1
-    run(capsys, "Ada Shared", "GRAPH", "--depth", "1")  # asked for one: one
-    assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1]["depth"] == "1"
+    run(capsys, "Ada Shared", "GRAPH", "--depth", "1")  # an old command still runs, at the one depth there is
+    assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1]["depth"] == "2"
     run(capsys, "pat:2", "GRAPH")  # anything else: two links out too, the same reach as GRF
     assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1]["depth"] == "2"
     from phaneris_cli import term

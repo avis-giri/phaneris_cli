@@ -133,7 +133,7 @@ def test_rel_and_the_question_messages_are_in_the_guide():
 
 def test_the_graph_view_is_in_the_guide():
     body = guide.SLUGS["graph"][1]
-    for must in ("phaneris T-000003 GRAPH", "--depth 1", "--picture", "--all", "Patents filed on it", "Compared with for FTO risk",
+    for must in ("phaneris T-000003 GRAPH", "--picture", "--all", "Patents filed on it", "Compared with for FTO risk",
                  "not part of its own record", "guide beside it", "v switches to the picture", "arrows pan", "+ and - zoom",
                  "Tab and Shift-Tab", "150 records", "300 at most", "one lookup", "never another institution's disclosures",
                  "G (with the cited records"):  # fmt: skip

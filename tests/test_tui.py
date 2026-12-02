@@ -622,12 +622,10 @@ def test_graph_view_keys(server, capsys, monkeypatch):  # noqa: F811
             await settle(pilot, app)
             assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1] == {"node": "inv:a", "depth": "1", "disclosure": "T-1"}
             g.selected = g.sub["center"]
-            await pilot.press("t")  # one link out from the same centre, then two again
+            before = len(Fake.log)
+            await pilot.press("t")  # no depth switch any more
             await settle(pilot, app)
-            assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1]["depth"] == "1" and str(g.sub.get("depth")) == "1"
-            await pilot.press("t")
-            await settle(pilot, app)
-            assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1]["depth"] == "2"
+            assert len(Fake.log) == before and "links of links" not in str(g.query_one("#info").render())
             hidden = set(g.hidden)
             await pilot.press("2")  # a number shows or hides a kind straight away, no list needed
             assert g.hidden != hidden and "1 " in str(g.query_one("#info").render())
@@ -744,7 +742,7 @@ def test_graph_view_on_a_person_says_two_links_out(server, capsys, monkeypatch):
             await settle(pilot, app)
             g = app.query_one(tui.GraphView)
             assert [x[2] for x in Fake.log if x[1] == "/api/graph/subgraph"][-1]["depth"] == "2"
-            assert "Label of inv:a: its direct links and the records linked to those." in str(g.query_one("#info").render())
+            assert "Label of inv:a and the records linked to it." in str(g.query_one("#info").render())
 
     run(go())
 

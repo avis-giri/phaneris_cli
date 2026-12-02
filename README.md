@@ -154,7 +154,7 @@ phaneris go "T-000003 WHY"     # the same, as one line
 | CLS | Patent class trends: filings by year (a braille line chart), share in force, owners. For a disclosure, the class it is grouped under in the graph | a disclosure, a record or a class |
 | HIST | Score history: each kept version's date, deal chance, full estimate and recommendation, what moved, and why the latest moved (the fitted model's terms in the two latest versions) | a disclosure |
 | REL | Related knowledge graph: the records within the disclosure's reach, grouped by kind with counts (`--all` for every one). In the window it opens as the next tab of any disclosure, as an expandable tree | a disclosure |
-| GRAPH | The knowledge graph around it as a map in plain words: one branch per kind of link with what it means (`--all`, `--depth 1`, `--picture` for the drawing, `--json`). In the window: a guide beside the map, Right opens, Enter re-centres, `v` the picture, `e` adds links, `d` details | a disclosure or a record |
+| GRAPH | The knowledge graph around it as a map in plain words: one branch per kind of link with what it means (`--all`, `--picture` for the drawing, `--json`). In the window: a guide beside the map, Right opens, Enter re-centres, `v` the picture, `e` adds links, `d` details | a disclosure or a record |
 | ASK | A conversation about it | anything |
 | PORT | Your office's board, ranked by deal chance, with a heat row of the nine metrics | your office |
 | TICKETS | Your open support tickets, or one ticket with its thread (`PHX-42` alone opens it too) | you, or a ticket key |

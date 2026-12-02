@@ -509,7 +509,7 @@ class GraphView(Vertical, can_focus=True):
         Binding("0", "reset", show=False), Binding("tab", "cycle(1)", priority=True, show=False),
         Binding("shift+tab", "cycle(-1)", priority=True, show=False), Binding("enter", "recentre", show=False),
         Binding("v", "mode", "Map or picture"), Binding("e", "expand", show=False), Binding("f", "filter", "Kinds"),
-        Binding("l", "labels", "Labels", show=False), Binding("t", "depth", "Links of links"),
+        Binding("l", "labels", "Labels", show=False),
         Binding("d", "brief", "Profile"), Binding("o", "open('OWN')", show=False), Binding("c", "open('CLS')", show=False),
         Binding("s", "open('SCR')", show=False),
     ] + [Binding(str(i), f"toggle_kind({i})", show=False) for i in range(1, 10)]  # fmt: skip
@@ -520,7 +520,7 @@ class GraphView(Vertical, can_focus=True):
         self.sub, self.pos, self.at, self.selected = None, {}, {}, None
         self.view = graphview.View()
         self.labels, self.hidden, self.filtering = True, set(), False
-        self.depth, self.centre_node = None, None  # t switches one or two links out; centre_node: after a re-centre
+        self.centre_node = None  # after a re-centre
         self.mode = "map"
         self.reading, self.rows, self.cursor = None, [], "center"
         self.open_keys, self.all_keys, self.brief_of = set(), set(), None
@@ -562,7 +562,7 @@ class GraphView(Vertical, can_focus=True):
                     subject = {"kind": "record", "node": node, "name": node, "type": "person" if kind == "person" else kind}
                 if subject["kind"] == "disclosure":
                     self.disclosure = self.disclosure or subject["id"]
-                sub = term.subgraph(ctx, subject, self.depth or opts.get("depth"))
+                sub = term.subgraph(ctx, subject, 2)
                 self.centre_node = node
             self.disclosure = self.disclosure or ctx.context
         except ApiError as e:
@@ -758,17 +758,15 @@ class GraphView(Vertical, can_focus=True):
     # ------------------------------------------------------------ both
 
     def info(self, theme):
-        from .graphread import reach_words as gr_reach
-
         s = Style(color=True, theme=theme, truecolor=True)
         if self.cited is None:
             centre = self.node(self.sub.get("center")) or {}
             name = " ".join(str(centre.get("label") or self.sub.get("center")).split())
-            where = f"{name}: {gr_reach(self.sub.get('depth', 1))}."
+            where = f"{name} and the records linked to it."
         else:
             where = "The records the answer cited and their links."
         if self.mode == "map":
-            keys = ("Up Down move  Right open  Left close  Enter centre on a record  v picture  t direct links only or links of links  "
+            keys = ("Up Down move  Right open  Left close  Enter centre on a record  v picture  e add its links  "
                     "d profile")  # fmt: skip
             return Text.from_ansi(f"{s.bold(where)}\n{s.dim(keys)}")
         legend = term.graph_footer(s, self.sub, self.hidden, numbered=True)
@@ -776,7 +774,7 @@ class GraphView(Vertical, can_focus=True):
         from .graphread import kind_word
 
         sel = f"{n['label']}  ({kind_word(n['kind'])}, {n['id']}, {n.get('degree', 0)} links)" if n else ""
-        keys = ("v map  t direct links only or links of links  1-9 show or hide a kind  arrows pan  + - zoom  0 reset  Tab next  "
+        keys = ("v map  e add its links  1-9 show or hide a kind  arrows pan  + - zoom  0 reset  Tab next  "
                 "Enter re-centre  l labels  d profile")  # fmt: skip
         return Text.from_ansi(f"{legend}\n{s.bold(where + '  ' + sel)}\n{s.dim(keys)}")
 
@@ -877,15 +875,6 @@ class GraphView(Vertical, can_focus=True):
             rows.append(Text.assemble(f"{i}  ", ("[ ] " if off else "[x] "), (graphview.GLYPH.get(kind, "•"), f"rgb({rgb[0]},{rgb[1]},{rgb[2]})"),
                                       f" {kind_word(kind, n)} ({n})"))  # fmt: skip
         self.query_one("#side", Static).update(Text("\n").join(rows))
-
-    def action_depth(self):
-        """One or two links out from the same centre: one is the record and what links to it directly; two adds what those
-        link to (a disclosure's inventors, authors, trials and grants sit on the second)."""
-        if self.cited is not None or not self.sub:
-            return  # an answer's graph is its cited records and their links, not a depth
-        self.depth = 1 if str(self.sub.get("depth", 2)) == "2" else 2
-        self._message("Showing its direct links only" if self.depth == 1 else "Showing its direct links and the records linked to those")
-        self.load(self.centre_node)
 
     def action_toggle_kind(self, number):  # the legend numbers each kind; no need to open the list first
         if not self.sub:

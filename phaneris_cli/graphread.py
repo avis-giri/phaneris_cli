@@ -301,11 +301,6 @@ def fold_patents(members, links):
     return out
 
 
-def reach_words(depth):
-    """What one or two links out means, in plain words."""
-    return "its direct links only" if str(depth) == "1" else "its direct links and the records linked to those"
-
-
 def _links_of(sub, hidden):
     known = {n["id"] for n in sub["nodes"] if n["kind"] not in hidden}
     out = {}

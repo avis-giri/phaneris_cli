@@ -1216,10 +1216,6 @@ def is_person(subject):
     return subject["kind"] == "record" and (subject.get("type") in PERSON_TYPES or node.split(":", 1)[0] in ("inventor", "author"))
 
 
-def depth_words(depth):
-    return "two links out" if str(depth) == "2" else "one link out"
-
-
 def subgraph(ctx, subject, depth=None, limit=None):
     """The subject's neighbourhood as nodes and edges, within the reach every lookup has: two links out unless a depth
     is given, the same reach as GRF (one link out from a disclosure is only its patents and owner; its inventors,
@@ -1334,12 +1330,10 @@ def screen_graph(ctx, subject):
     from . import graphview
 
     s = ctx.s
-    sub = subgraph(ctx, subject, ctx.opts.get("depth"), ctx.opts.get("limit"))
+    sub = subgraph(ctx, subject, 2, ctx.opts.get("limit"))  # always its direct links and the records linked to those
     if ctx.out.as_json:
         return ctx.out.data(sub)
-    from .graphread import reach_words
-
-    heading(ctx, subject, "GRAPH", f"{len(sub['nodes'])} records: {reach_words(sub.get('depth', 1))}")
+    heading(ctx, subject, "GRAPH", f"{len(sub['nodes'])} records")
     if not sub["nodes"]:
         ctx.p("Nothing in the knowledge graph is linked to it within reach.")
         return
@@ -1359,10 +1353,7 @@ def screen_graph(ctx, subject):
 
         for line in graph_map(s, read(sub), sub, bool(ctx.opts.get("all")), ident):
             ctx._emit(line)
-    other = 1 if str(sub.get("depth", 1)) == "2" else 2
-    flag = " --picture" if picture else ""
-    ctx.p(s.dim(f"{'Direct links only' if other == 1 else 'Include links of links'}: phaneris {arg(ident)} GRAPH --depth {other}{flag}. "
-                + (f"The map: phaneris {arg(ident)} GRAPH. " if picture else f"The picture: phaneris {arg(ident)} GRAPH --picture. ")
+    ctx.p(s.dim((f"The map: phaneris {arg(ident)} GRAPH. " if picture else f"The picture: phaneris {arg(ident)} GRAPH --picture. ")
                 + f"To walk it: phaneris tui {arg(ident)} GRAPH."))  # fmt: skip
 
 
