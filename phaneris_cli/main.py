@@ -199,6 +199,31 @@ def api_errors(fn):
 
 
 def disclosure_rows(data):
+    """The office's disclosures as the console lists them. While the console lists only knowledge-graph disclosures
+    (graph_only), those: each with its two scored metrics; its full report is the console page."""
+    if data.get("graph_only"):
+        states = data.get("states") or {}
+        return [
+            {
+                "key": g["id"],
+                "id": g["id"],
+                "name": g.get("name") or g.get("title") or "",
+                "title": g.get("title") or "",
+                "institution": g.get("institution") or "",
+                "patent": str(g.get("patent") or ""),
+                "as_of": g.get("disclosure_date") or "",
+                "deal_chance": None,
+                "full_estimate": None,
+                "recommendation": None,
+                "scored_live": False,
+                "state": states.get(g["id"], "active"),
+                "graph": True,
+                "ipd": (g.get("scores") or {}).get("ipd"),
+                "ms": (g.get("scores") or {}).get("ms"),
+            }  # fmt: skip
+            for g in data.get("graph_examples") or []
+            if states.get(g["id"]) != "deleted"
+        ]
     run = data["run"]
     names = (run.get("ui") or {}).get("names") or {}
     complete = (run.get("complete") or {}).get("ideas") or {}
@@ -505,6 +530,11 @@ def cmd_disclosures(args, out):
     s = out.s
 
     def text():
+        if any(r.get("graph") for r in rows):
+            print(s.table([[r["id"], r["name"], r["as_of"], _n(r.get("ipd")), _n(r.get("ms"))] for r in rows],
+                          ["ID", "Name", "Disclosed", "IP defensibility", "Market signal"]))  # fmt: skip
+            print(s.dim(f"\n{len(rows)} disclosure{'s' if len(rows) != 1 else ''}. Open one with: phaneris ID DES, or phaneris ID GRF"))
+            return
         print(
             s.table(
                 [[r["id"], r["name"], r["as_of"], pct(r["deal_chance"]), r["recommendation"] or ""] for r in rows],
@@ -516,8 +546,28 @@ def cmd_disclosures(args, out):
     out.data(rows, text)
 
 
+def _n(v):
+    return "n/a" if v is None else str(v)
+
+
+def graph_brief(s, r, server):
+    """A knowledge-graph disclosure's brief: what the list knows of it and its two scored metrics, as lines."""
+    patent = f"US {int(r['patent']):,}" if str(r.get("patent") or "").isdigit() else "none recorded"
+    facts = [("Institution", r["institution"]), ("Patent", patent), ("Disclosed", r["as_of"]),
+             ("IP defensibility", "not scored" if r.get("ipd") is None else f"{r['ipd']} of 100"),
+             ("Market signal", "not scored" if r.get("ms") is None else f"{r['ms']} of 100")]  # fmt: skip
+    out = [f"  {s.dim(k.ljust(18))}{v}" for k, v in facts]
+    out.append(s.dim("  The other seven metrics are being worked on."))
+    out.append("")
+    out.append(s.dim("Full report: ") + f"{server}/console/disclosures/{r['id']}")
+    return out
+
+
 def show_report(api, ident, args, out):
     r = resolve_disclosure(api, ident)
+    if r.get("graph"):
+        s = out.s
+        return out.data(r, lambda: print(s.bold(r["name"]) + "  " + s.dim(r["id"]) + "\n" + "\n".join(graph_brief(s, r, api.server))))
     summary = api.get(f"/disclosures/{quote(r['id'], safe='')}/summary")["summary"]
     s = out.s
 

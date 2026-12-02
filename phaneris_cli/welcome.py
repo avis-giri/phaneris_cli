@@ -48,6 +48,7 @@ def facts(api):
         rows = disclosure_rows(api.get("/console"))
         out["disclosures"] = len(rows)
         out["example"] = rows[0]["id"] if rows else None  # examples name a disclosure this office has
+        out["example_graph"] = bool(rows and rows[0].get("graph"))  # its scores are on the console page: show its map
     except (ApiError, KeyError):
         out["disclosures"] = None
     try:
@@ -104,7 +105,8 @@ def lines(s, f, window_available):
     out.append("")
     out.append("  " + s.bold("Next"))
     if f.get("example"):
-        out.append(f"  {s.accent((f.get('example') + ' SCR').ljust(16))}open a disclosure (or type any name)")
+        code = "GRF" if f.get("example_graph") else "SCR"
+        out.append(f"  {s.accent((f.get('example') + ' ' + code).ljust(16))}open a disclosure (or type any name)")
     out.append(f"  {s.accent('/kg QUESTION'.ljust(16))}ask across the whole knowledge graph")
     out.append(f"  {s.accent('phaneris guide'.ljust(16))}everything else, in the terminal")
     return out

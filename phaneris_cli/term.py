@@ -22,7 +22,7 @@ CODES = {
     "SCR": ("Scores: deal chance and range, percentile, deal stages, nine metrics Real or Inferred", ("disclosure",)),
     "WHY": ("What moves the score: the fitted model's terms, and the facts not found", ("disclosure",)),
     "CMP": ("Comparables: the closest earlier records and how far they got, and look-alike patents", ("disclosure",)),
-    "GRF": ("The neighbourhood in Phaneron, one and two links out", ("disclosure", "record")),
+    "GRF": ("The records linked to it, by kind", ("disclosure", "record")),
     "OWN": ("Ownership and timeline: filings, grant, assignments, licences, trials, papers; later items as hindsight", ("disclosure", "record")),
     "CLS": ("Patent class trends: filings by year, share in force, owners", ("disclosure", "record", "class")),
     "HIST": ("Score history: each version's deal chance and recommendation, what moved and why", ("disclosure",)),
@@ -150,7 +150,7 @@ def parse(tokens):
     for t in it:
         if t.startswith("--"):
             key = t[2:]
-            if key in ("sort", "disclosure", "depth", "limit", "rows"):
+            if key in ("sort", "disclosure", "depth", "limit", "rows", "group", "offset"):
                 opts[key] = next(it, "")
             else:
                 opts[key] = True
@@ -464,12 +464,19 @@ def run(ctx, tokens):
         return SCREENS[code](ctx, {"kind": "person", "id": subject_text} if subject_text else {"kind": "none"})
     if code in ("PORT", "USAGE") and subject_text:
         fail(f"{code} is for your whole office; leave out the subject.", f"phaneris {code}")
+    if code == "PORT" and ctx.console().get("graph_only"):
+        fail("PORT ranks the scoring run's disclosures by deal chance; for now this office lists only reports built from the knowledge graph.",
+             "See them with their scores: phaneris disclosures")  # fmt: skip
     if code == "CLS" and CPC_RX.match(subject_text or ""):
         subject = {"kind": "class", "code": subject_text.upper(), "name": subject_text.upper()}
     else:
         subject = resolve(ctx, subject_text) if code not in ("PORT", "USAGE") else {"kind": "none"}
     if subject["kind"] == "asked":  # the person chose to ask the whole knowledge graph instead; the answer is shown
         return
+    if subject["kind"] == "disclosure" and subject["row"].get("graph") and code not in GRAPH_CODES:
+        did = subject["id"]
+        fail(f"{code} reads the scoring run, and {did}'s report is built from the knowledge graph instead.",
+             f"Its full report: {ctx.api.server}/console/disclosures/{did}. Here: phaneris {did} DES, GRF, GRAPH or ASK")  # fmt: skip
     allowed = CODES[code][1]
     looks_disclosure = re.match(r"^T-\d", str(subject.get("node") or "")) or subject.get("type") == "asset"
     if subject["kind"] == "record" and looks_disclosure and "disclosure" in allowed and "record" not in allowed:
@@ -527,6 +534,16 @@ def screen_help(ctx, subject):
 
 def screen_des(ctx, subject):
     s = ctx.s
+    if subject["kind"] == "disclosure" and subject["row"].get("graph"):
+        from .main import graph_brief
+
+        if ctx.out.as_json:
+            return ctx.out.data(subject["row"])
+        heading(ctx, subject, "DES", f"disclosed {subject['row']['as_of']}")
+        for line in graph_brief(s, subject["row"], ctx.api.server):
+            ctx.p(line)
+        ctx.p(s.dim(f"Next: {subject['id']} GRF · GRAPH · ASK" if s.color else f"Next: {subject['id']} GRF, GRAPH, ASK"))
+        return
     if subject["kind"] == "disclosure":
         summary = _summary(ctx, subject)
         if ctx.out.as_json:
@@ -782,12 +799,32 @@ def screen_cmp(ctx, subject):
             ctx.p(line)
 
 
-GROUP_ORDER = ("patents", "people", "owners", "classes", "trials", "disclosures", "other")
+GROUP_ORDER = ("patents", "people", "owners", "classes", "trials", "companies", "grants", "papers", "disclosures", "other")
+GROUP_WORDS = {"patents": "Patents", "people": "People", "owners": "Owners", "classes": "Classes and groups", "trials": "Trials",
+               "companies": "Companies and deals", "grants": "Grants and funders", "papers": "Papers", "disclosures": "Disclosures",
+               "other": "Other records"}  # fmt: skip
+# the codes that work on a knowledge-graph disclosure; the rest read the scoring run it is not part of
+GRAPH_CODES = ("DES", "GRF", "GRAPH", "ASK", "HELP", "REL")
+
+
+def _grf_row(ctx, prefix, n):
+    """One record linked to the centre, with how it is linked and how many more records link through it."""
+    from .graphread import linkage
+
+    s = ctx.s
+    how = linkage(n["relation"], n.get("out", True))["one"] if n.get("relation") else ""
+    name = f"  {n['name']}  " if n.get("name") else "  "
+    onward = s.dim(f"  {n['onward']} more through it") if n.get("onward") else ""
+    ctx.p(_fit(s, f"{s.dim(prefix)} {s.bold(n['id'])}{name}{s.dim(how)}{onward}"))
 
 
 def screen_grf(ctx, subject):
+    """The records linked directly to a record, by kind. A long kind shows its first few with "and N more", and
+    --group KIND lists the rest of that kind (loaded only then, a page at a time; --offset N for the next page)."""
     s = ctx.s
     node = subject.get("node") or subject["id"]
+    if ctx.opts.get("group"):
+        return _grf_group(ctx, subject, node, str(ctx.opts["group"]).lower())
     res = ctx.api.get("/graph/map?" + _context_query(ctx, node=node, _bounded=True))
     if ctx.out.as_json:
         return ctx.out.data(res)
@@ -796,27 +833,50 @@ def screen_grf(ctx, subject):
     tee, last, pipe = ("├─", "└─", "│  ") if s.color else ("|-", "`-", "|  ")
     groups = [(g, res["groups"][g]) for g in GROUP_ORDER if g in res.get("groups", {})]
     ctx.p(s.bold(center.get("name") or node) + "  " + s.dim(node))
+    if not groups:
+        ctx.p(s.dim("  Nothing in the knowledge graph links to it within your reach."))
     for gi, (g, items) in enumerate(groups):
         end = gi == len(groups) - 1
-        tot = res["totals"][g]
-        counts = f"{tot['one']} linked, {tot['two']} two links out"
-        ctx.p(f"{s.dim(last if end else tee)} {s.accent(g)} {s.dim(counts)}")
+        total = (res.get("totals") or {}).get(g, {}).get("one", 0)
+        ctx.p(f"{s.dim(last if end else tee)} {s.accent(GROUP_WORDS.get(g, g))} {s.dim(str(total))}")
         branch = "   " if end else pipe
         one = items.get("one") or []
+        more = total - len(one)
         for i, n in enumerate(one):
-            mark = last if i == len(one) - 1 and not items.get("two") else tee
-            line = f"{s.dim(branch + mark)} {s.bold(n['id'])}  {n.get('name') or ''}  {s.dim(n.get('relation', ''))}"
-            ctx.p(_fit(s, line))
-        two = items.get("two") or []
-        for i, n in enumerate(two[:6]):
-            mark = last if i == min(len(two), 6) - 1 else tee
-            line = f"{s.dim(branch + mark)} {s.dim('··')} {n['id']}  {n.get('name') or ''}  {s.dim('via ' + n.get('via', ''))}"
-            ctx.p(_fit(s, line))
-        more = tot["one"] - len(one) + tot["two"] - min(len(two), 6)
+            _grf_row(ctx, branch + (last if i == len(one) - 1 and more <= 0 else tee), n)
         if more > 0:
-            ctx.p(s.dim(f"{branch}   and {more} more"))
+            ctx.p(f"{s.dim(branch + last)} {s.accent(f'and {more} more')}{s.dim(f': phaneris {node} GRF --group {g}')}")
     ctx.p()
-    ctx.p(s.dim(f"Follow any record: phaneris <record id> GRF   (one lookup each, {res.get('per_group')} shown per group)"))
+    ctx.p(s.dim("Open a record: phaneris <record id> DES. What links to it: phaneris <record id> GRF. One lookup each."))
+
+
+def _grf_group(ctx, subject, node, group):
+    from .main import fail
+
+    s = ctx.s
+    try:
+        offset = max(0, int(ctx.opts.get("offset") or 0))
+    except ValueError:
+        fail("--offset is a number.", f"phaneris {node} GRF --group {group} --offset 100")
+    res = ctx.api.get("/graph/map?" + _context_query(ctx, node=node, group=group, offset=offset, _bounded=True))
+    if ctx.out.as_json:
+        return ctx.out.data(res)
+    words = GROUP_WORDS.get(group, group)
+    items = res.get("items") or []
+    total = res.get("total") or 0
+    heading(ctx, subject, "GRF", f"{words} linked to it: {total}")
+    ctx.p(s.bold((res.get("center") or {}).get("name") or node) + "  " + s.dim(node))
+    tee, last = ("├─", "└─") if s.color else ("|-", "`-")
+    if not items:
+        ctx.p(s.dim(f"  No more {words.lower()} linked to it."))
+    for i, n in enumerate(items):
+        _grf_row(ctx, last if i == len(items) - 1 else tee, n)
+    nxt = offset + len(items)
+    ctx.p()
+    if items and (offset or nxt < total):
+        tail = f" Next: phaneris {node} GRF --group {group} --offset {nxt}" if nxt < total else ""
+        ctx.p(s.dim(f"{offset + 1} to {nxt} of {total}.{tail}"))
+    ctx.p(s.dim(f"Every kind: phaneris {node} GRF"))
 
 
 def _fit(s, line):

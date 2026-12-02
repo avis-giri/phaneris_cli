@@ -142,15 +142,15 @@ MAP = {
     "center": {"id": "inv:a", "type": "inventor", "name": "Ada Shared"},
     "groups": {
         "people": {
-            "one": [{"id": "inv:c", "type": "inventor", "name": "Cy Third", "relation": "co_inventor"}],
-            "two": [
-                {"id": "inv:b", "type": "inventor", "name": "Bo Second", "via": "pat:2", "relation": "invented_by"},
-                {"id": "far:1", "type": "inventor", "name": "Far Away", "via": "pat:2", "relation": "invented_by"},
+            "one": [
+                {"id": "inv:c", "type": "inventor", "name": "Cy Third", "relation": "co_inventor", "out": True, "onward": 2},
+                {"id": "far:1", "type": "inventor", "name": "Far Away", "relation": "invented_by", "out": False, "onward": 0},
             ],
+            "two": [],
         },
         "disclosures": {"one": [{"id": "T-1", "type": "asset", "name": "Test one", "relation": "protected_by"}], "two": []},
     },
-    "totals": {"people": {"one": 1, "two": 1}, "disclosures": {"one": 1, "two": 0}},
+    "totals": {"people": {"one": 3, "two": 0}, "disclosures": {"one": 1, "two": 0}},
     "per_group": 12,
 }
 
@@ -321,7 +321,12 @@ class Fake(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "Name one of your disclosures.", "code": "disclosure_required"})
             if q.get("node") == "far:1":
                 return self._send(404, {"error": "That record is not within reach of this disclosure.", "code": "out_of_reach"})
-            return self._send(200, {**MAP, "center": {**MAP["center"], "id": q.get("node", "inv:a")}})
+            center = {**MAP["center"], "id": q.get("node", "inv:a")}
+            if q.get("group"):  # one kind, a page at a time
+                rest = [{"id": "inv:b", "type": "inventor", "name": "Bo Second", "relation": "invented_by", "out": False, "onward": 1}]
+                return self._send(200, {"graph": "phaneron", "center": center, "group": q["group"], "items": rest, "total": 3,
+                                        "offset": int(q.get("offset", 0)), "page": 100})  # fmt: skip
+            return self._send(200, {**MAP, "center": center})
         if url.path == "/api/account/usage":
             return self._send(200, Fake.account_usage())
         if url.path == "/api/explore/usage":
@@ -741,8 +746,13 @@ def test_grf_draws_the_neighbourhood_with_ids(server, capsys, monkeypatch):
     assert "around one of your disclosures" in failed(capsys, "Ada Shared", "GRF")  # office users: bounded to a disclosure
     run(capsys, "T-1", "DES")
     out = run(capsys, "Ada Shared", "GRF")
-    assert "people" in out and "inv:c" in out and "inv:b" in out and "via pat:2" in out and "T-1" in out
+    assert "People 3" in out and "inv:c" in out and "2 more through it" in out and "T-1" in out
+    assert "and 1 more" in out and "GRF --group people" in out and "links out" not in out
     assert [x for x in Fake.log if x[1] == "/api/graph/map"][-1][2]["disclosure"] == "T-1"
+    rest = run(capsys, "Ada Shared", "GRF", "--group", "people", "--offset", "2")
+    assert "People linked to it: 3" in rest and "inv:b" in rest and "3 to 3 of 3." in rest
+    asked = [x for x in Fake.log if x[1] == "/api/graph/map"][-1][2]
+    assert asked["group"] == "people" and asked["offset"] == "2"
 
 
 def test_port_board(server, capsys, monkeypatch):

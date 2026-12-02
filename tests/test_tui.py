@@ -123,10 +123,19 @@ def test_the_map_walks_forward_and_back(server, capsys, monkeypatch):  # noqa: F
             await pilot.press("d")
             await settle(pilot, app)
             assert walker.has_class("-brief") and "A patent" in str(walker.query_one(".brief-body").render())
-            ol.highlighted = ids.index("2|far:1")
+            ol.highlighted = ids.index("1|far:1")
             await pilot.press("enter")
             await settle(pilot, app)
             assert any("Outside what your disclosure connects to" in n and "1 whole-graph question" in n for n in notes)
+            ids = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
+            assert "more|people|2" in ids  # 3 people, 2 shown: the rest load when chosen
+            ol.highlighted = ids.index("more|people|2")
+            await pilot.press("enter")
+            await settle(pilot, app)
+            ids = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
+            assert "1|inv:b" in ids and not any(i and i.startswith("more|") for i in ids)
+            asked = [x[2] for x in Fake.log if x[1] == "/api/graph/map"][-1]
+            assert asked["group"] == "people" and asked["offset"] == "2"
 
     run(go())
 

@@ -1063,6 +1063,15 @@ class Walker(Horizontal):
         if remember and self.center:
             self.trail.append(self.center)
         self.center = res["center"]["id"]
+        self.map_res, self.extra = res, {}
+        self._draw()
+
+    def _draw(self, keep=0):
+        """The map: the records linked directly to the centre, by kind, each with how it is linked and how many more
+        records link through it. A long kind ends in "and N more", which loads its next page (one lookup) when chosen."""
+        from .graphread import linkage
+
+        res = self.map_res
         ol = self.query_one(OptionList)
         ol.clear_options()
         c = res["center"]
@@ -1071,25 +1080,42 @@ class Walker(Horizontal):
             items = (res.get("groups") or {}).get(group)
             if not items:
                 continue
-            tot = res["totals"][group]
+            total = ((res.get("totals") or {}).get(group) or {}).get("one", 0)
+            rows = (items.get("one") or []) + self.extra.get(group, [])
             ol.add_option(None)
-            ol.add_option(Option(Text(f"{group}  ({tot['one']} linked, {tot['two']} two links out)", style="dim"), disabled=True))
-            for n in items.get("one", []):
-                ol.add_option(
-                    Option(Text.assemble("  ", (n["id"], "bold"), "  ", n.get("name") or "", "  ", (n.get("relation", ""), "dim")), id="1|" + n["id"])
-                )
-            for n in items.get("two", [])[:6]:
-                ol.add_option(
-                    Option(Text.assemble("    ·· ", n["id"], "  ", n.get("name") or "", "  ", (f"via {n.get('via', '')}", "dim")), id="2|" + n["id"])
-                )
-        ol.highlighted = 0
+            ol.add_option(Option(Text(f"{term.GROUP_WORDS.get(group, group)}  {total}", style="dim"), disabled=True))
+            for n in rows:
+                how = linkage(n["relation"], n.get("out", True))["one"] if n.get("relation") else ""
+                parts = ["  ", (n["id"], "bold"), "  ", n.get("name") or "", "  ", (how, "dim")]
+                if n.get("onward"):
+                    parts.append((f"  {n['onward']} more through it", "dim"))
+                ol.add_option(Option(Text.assemble(*parts), id="1|" + n["id"]))
+            if total > len(rows):
+                ol.add_option(Option(Text(f"  and {total - len(rows)} more: Enter lists them", style="dim"), id=f"more|{group}|{len(rows)}"))
+        ol.highlighted = min(keep, ol.option_count - 1) if ol.option_count else None
         ol.focus()
+
+    def _more(self, group, offset, at):
+        """The next page of one kind, added under the ones shown."""
+        try:
+            page = self.app.api.get("/graph/map?" + self._query(node=self.center, group=group, offset=offset))
+        except ApiError as e:
+            self.app.call_from_thread(self.app.notify, e.message, severity="warning")
+            return
+
+        def add():
+            self.extra.setdefault(group, []).extend(page.get("items") or [])
+            self._draw(keep=at)
+
+        self.app.call_from_thread(add)
 
     def _selected(self):
         ol = self.query_one(OptionList)
         if ol.highlighted is None:
             return None
         opt = ol.get_option_at_index(ol.highlighted)
+        if (opt.id or "").startswith("more|"):
+            return None
         return self.center if opt.id == "center" else (opt.id or "").split("|", 1)[-1] or None
 
     def _choices(self, c):
@@ -1104,6 +1130,11 @@ class Walker(Horizontal):
         if event.option_list.id == "choices":
             event.stop()
             return self.app.open_tab(self.choices[int(event.option.id)][1])
+        if (event.option.id or "").startswith("more|"):
+            _, group, offset = event.option.id.split("|")
+            at = event.option_list.highlighted or 0
+            self.run_worker(lambda: self._more(group, int(offset), at), thread=True)
+            return
         node = self._selected()
         if node and node != self.center:
             self.run_worker(lambda: self._go(node), thread=True)

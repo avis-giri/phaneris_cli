@@ -149,7 +149,7 @@ phaneris go "T-000003 WHY"     # the same, as one line
 | SCR | Deal chance with its range, the percentile strip, the deal-stage tree, nine metric bars with the 0.5 middle line, Real (solid) or Inferred (shaded), flags | a disclosure |
 | WHY | What moves the deal chance: the fitted model's own terms against an average record, the change if a metric were 0.5, the full estimate's assumed part, and the facts not found | a disclosure |
 | CMP | The closest earlier records and how far they got, and the look-alike patents and trials (`--sort weight\|similarity\|date\|outcome`) | a disclosure |
-| GRF | The neighbourhood in Phaneron, one and two links out, grouped by patents, people, owners, classes, trials | a disclosure or a record |
+| GRF | The records linked to it, by kind, each with how many more link through it; `--group KIND` lists a long kind in full | a disclosure or a record |
 | OWN | Ownership and timeline: filings, grant, assignments, licences, trials, papers, with the disclosure date as a rule and later items marked as hindsight | a disclosure or a record |
 | CLS | Patent class trends: filings by year (a braille line chart), share in force, owners. For a disclosure, the class it is grouped under in the graph | a disclosure, a record or a class |
 | HIST | Score history: each kept version's date, deal chance, full estimate and recommendation, what moved, and why the latest moved (the fitted model's terms in the two latest versions) | a disclosure |

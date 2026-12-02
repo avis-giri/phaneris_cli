@@ -206,7 +206,7 @@ The codes:
   SCR    scores: deal chance, stages, nine metrics           phaneris T-000003 SCR
   WHY    what moves the score: the model's own terms         phaneris T-000003 WHY
   CMP    comparables and how far they got                    phaneris T-000003 CMP --sort date
-  GRF    the neighbourhood in Phaneron, a map                phaneris "Carl H. June" GRF
+  GRF    the records linked to it, by kind                  phaneris "Carl H. June" GRF
   OWN    ownership and timeline, later items as hindsight    phaneris US 8916381 OWN
   CLS    patent class trends                                 phaneris A61K CLS
   HIST   score history: versions, what moved and why         phaneris T-000003 HIST
@@ -240,7 +240,7 @@ WHY. The deal chance comes from a fitted model with eleven inputs. Each line is 
 
 CMP. The closest earlier records and how far each got by the disclosure date, with their weight and similarity (--sort weight, similarity, date or outcome), then the look-alike patents and trials.
 
-GRF. The neighbourhood in Phaneron, one and two links out, grouped by patents, people, owners, classes and trials. Two dots mark a record two links out, with the record it is reached through. Each map is one lookup.
+GRF. The records linked directly to it, by kind: patents, people, owners, classes and groups, trials, companies and deals, grants and funders, papers. Each says how it is linked and how many more records link through it; that record's own GRF shows them. A long kind shows its first 12 and "and N more": --group KIND lists the rest, 100 at a time (--offset N for the next 100). Each map is one lookup.
 
 OWN. Filings, grant, assignments, licences, trials and papers in date order, with the disclosure date as a rule. Everything after it is marked as hindsight: context, never part of a score. For a record, its own dates and the dated records one link away.
 
@@ -272,7 +272,7 @@ Branches named Compared with come from scoring: the records Phaneris compared th
   phaneris T-000003 GRAPH --picture    the same records drawn as nodes and links on a braille canvas
   phaneris --json T-000003 GRAPH        the nodes and edges as data
 
-In the window GRAPH opens on the map with a guide beside it that says what the selected branch or record is and what you can do next. Up and Down move, Right opens a branch or a record's own links, Left closes, Enter opens a branch or puts a record at the centre (a new graph around it), and a double click does the same. v switches to the picture: arrows pan, + and - zoom, 0 resets the view, Tab and Shift-Tab move the selection to the next record (nearest first), Enter re-centres, l turns labels on or off. In both, t switches between its direct links only and its direct links plus the records linked to those (one or two links out), e loads the records linked to the selected record into this map without moving the centre (Enter moves the centre instead), d shows its profile (it also opens when you rest on a record for a moment: a patent's facts and dated history, a person's patents, disclosures, co-inventors and the grants they led; fields the graph does not hold are named as not recorded), o, c, s open its timeline (OWN), class trends (CLS) or scores (SCR) where they apply, f lists the kinds and 1 to 9 show or hide one.
+In the window GRAPH opens on the map with a guide beside it that says what the selected branch or record is and what you can do next. Up and Down move, Right opens a branch or a record's own links, Left closes, Enter opens a branch or puts a record at the centre (a new graph around it), and a double click does the same. v switches to the picture: arrows pan, + and - zoom, 0 resets the view, Tab and Shift-Tab move the selection to the next record (nearest first), Enter re-centres, l turns labels on or off. In both, t switches between its direct links only and its direct links plus the records linked to those, e loads the records linked to the selected record into this map without moving the centre (Enter moves the centre instead), d shows its profile (it also opens when you rest on a record for a moment: a patent's facts and dated history, a person's patents, disclosures, co-inventors and the grants they led; fields the graph does not hold are named as not recorded), o, c, s open its timeline (OWN), class trends (CLS) or scores (SCR) where they apply, f lists the kinds and 1 to 9 show or hide one.
 
 A person or organization stored more than once (an inventor record and an author record) is shown once, here and in every search, with where else it appears.
 
@@ -361,7 +361,7 @@ Then phaneris tui (or phaneris tui T-000003 SCR); with the extra installed, phan
   ctrl+q            leave
   :save NAME   :load NAME   :layouts   :theme amber|phaneris   :guide TOPIC   :quit
 
-In a map (GRF): arrows move, Enter re-centres (one lookup), Backspace goes back, d shows the record's brief beside it, o opens it in a tab. On the board (PORT): Enter opens the disclosure's scores. In an answer: Enter opens a cited record, g its map. :guide opens this guide in a pane.
+In a map (GRF): arrows move, Enter re-centres (one lookup) or, on "and N more", lists the rest of that kind, Backspace goes back, d shows the record's brief beside it, o opens it in a tab. On the board (PORT): Enter opens the disclosure's scores. In an answer: Enter opens a cited record, g its map. :guide opens this guide in a pane.
 
 Layouts are kept in ~/.config/phaneris/layouts.json (only you can read it); "default" opens by itself. After the service's idle limit (10 minutes) without a key, the window clears, the sign-in ends and you sign in again; see phaneris guide signin. The status line refreshes every minute without counting as activity.
 """,
