@@ -438,6 +438,8 @@ class Fake(BaseHTTPRequestHandler):
         if self.path in ("/api/explore/request-pack", "/api/cli/logout"):
             return self._send(200, {"ok": True})
         if self.path == "/api/intake":
+            if (body or {}).get("id") == "T-8":  # the prepared knowledge-graph disclosure
+                return self._send(200, {"graph": "T-8"})
             return self._send(201, {"job": "J-9"})
         self._send(404, {"error": "Not found."})
 
@@ -575,6 +577,15 @@ def test_score_follows_the_job(server, capsys, monkeypatch, tmp_path):
     f = tmp_path / "d.json"
     f.write_text(json.dumps(cli.EXAMPLE))
     assert "Scored: NEW-2, deal chance 8.0%" in run(capsys, "score", str(f))
+
+
+def test_scoring_the_prepared_disclosure_adds_it_with_its_graph_report(server, capsys, monkeypatch, tmp_path):
+    signed(server, capsys, monkeypatch)
+    f = tmp_path / "d.json"
+    f.write_text(json.dumps({**cli.EXAMPLE, "id": "T-8"}))
+    out = run(capsys, "score", str(f))
+    assert "Added T-8 to Disclosures with its knowledge graph report" in out and "phaneris report T-8" in out
+    assert not [x for x in Fake.log if x[1].startswith("/api/jobs/")]  # nothing was queued or followed
 
 
 # ------------------------------------------------------------ questions
@@ -746,7 +757,7 @@ def test_grf_draws_the_neighbourhood_with_ids(server, capsys, monkeypatch):
     assert "around one of your disclosures" in failed(capsys, "Ada Shared", "GRF")  # office users: bounded to a disclosure
     run(capsys, "T-1", "DES")
     out = run(capsys, "Ada Shared", "GRF")
-    assert "People 3" in out and "inv:c" in out and "2 more through it" in out and "T-1" in out
+    assert "People 3" in out and "inv:c" in out and "also linked to 2 others" in out and "not to inv:a directly" in out and "T-1" in out
     assert "and 1 more" in out and "GRF --group people" in out and "links out" not in out
     assert [x for x in Fake.log if x[1] == "/api/graph/map"][-1][2]["disclosure"] == "T-1"
     rest = run(capsys, "Ada Shared", "GRF", "--group", "people", "--offset", "2")

@@ -807,14 +807,23 @@ GROUP_WORDS = {"patents": "Patents", "people": "People", "owners": "Owners", "cl
 GRAPH_CODES = ("DES", "GRF", "GRAPH", "ASK", "HELP", "REL")
 
 
+def onward_words(k):
+    return f"also linked to {k} other{'' if k == 1 else 's'}"
+
+
+ONWARD_NOTE = ('"Also linked to N others" counts the records linked to that record but not to {node} directly; '
+               "phaneris <record id> GRF lists them.")  # fmt: skip
+
+
 def _grf_row(ctx, prefix, n):
-    """One record linked to the centre, with how it is linked and how many more records link through it."""
+    """One record linked to the centre, with how it is linked and how many records it is also linked to that are not
+    linked to the centre directly (its own GRF lists them)."""
     from .graphread import linkage
 
     s = ctx.s
     how = linkage(n["relation"], n.get("out", True))["one"] if n.get("relation") else ""
     name = f"  {n['name']}  " if n.get("name") else "  "
-    onward = s.dim(f"  {n['onward']} more through it") if n.get("onward") else ""
+    onward = s.dim(f"  {onward_words(n['onward'])}") if n.get("onward") else ""
     ctx.p(_fit(s, f"{s.dim(prefix)} {s.bold(n['id'])}{name}{s.dim(how)}{onward}"))
 
 
@@ -847,7 +856,7 @@ def screen_grf(ctx, subject):
         if more > 0:
             ctx.p(f"{s.dim(branch + last)} {s.accent(f'and {more} more')}{s.dim(f': phaneris {node} GRF --group {g}')}")
     ctx.p()
-    ctx.p(s.dim("Open a record: phaneris <record id> DES. What links to it: phaneris <record id> GRF. One lookup each."))
+    ctx.p(s.dim("Open a record: phaneris <record id> DES. " + ONWARD_NOTE.format(node=node) + " One lookup each."))
 
 
 def _grf_group(ctx, subject, node, group):

@@ -240,7 +240,7 @@ WHY. The deal chance comes from a fitted model with eleven inputs. Each line is 
 
 CMP. The closest earlier records and how far each got by the disclosure date, with their weight and similarity (--sort weight, similarity, date or outcome), then the look-alike patents and trials.
 
-GRF. The records linked directly to it, by kind: patents, people, owners, classes and groups, trials, companies and deals, grants and funders, papers. Each says how it is linked and how many more records link through it; that record's own GRF shows them. A long kind shows its first 12 and "and N more": --group KIND lists the rest, 100 at a time (--offset N for the next 100). Each map is one lookup.
+GRF. The records linked directly to it, by kind: patents, people, owners, classes and groups, trials, companies and deals, grants and funders, papers. Each says how it is linked and, as "also linked to N others", how many records it is linked to that are not linked to the centre directly; that record's own GRF lists them. A long kind shows its first 12 and "and N more": --group KIND lists the rest, 100 at a time (--offset N for the next 100). Each map is one lookup.
 
 OWN. Filings, grant, assignments, licences, trials and papers in date order, with the disclosure date as a rule. Everything after it is marked as hindsight: context, never part of a score. For a record, its own dates and the dated records one link away.
 

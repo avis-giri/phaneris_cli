@@ -683,6 +683,14 @@ def cmd_score(args, out):
         if e.status == 400:
             fail(e.message, "Check the file against: phaneris score --example")
         raise
+    if sub.get("graph"):  # a prepared knowledge-graph disclosure: added at once with its graph report, nothing to score
+        did = sub["graph"]
+        remember(last_disclosure=did)
+        out.data(
+            {"disclosure": did, "status": "added", "from": "knowledge graph"},
+            lambda: print(f"Added {did} to Disclosures with its knowledge graph report.\nSee the report with: phaneris report {did}"),
+        )
+        return
     job_id = sub["job"]
     if not out.as_json:
         print(f"Saved {body.get('id')}. Scoring job {job_id}.", flush=True)

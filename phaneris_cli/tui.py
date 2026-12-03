@@ -1056,8 +1056,9 @@ class Walker(Horizontal):
         self._draw()
 
     def _draw(self, keep=0):
-        """The map: the records linked directly to the centre, by kind, each with how it is linked and how many more
-        records link through it. A long kind ends in "and N more", which loads its next page (one lookup) when chosen."""
+        """The map: the records linked directly to the centre, by kind, each with how it is linked and how many records
+        it is also linked to that are not linked to the centre directly. A long kind ends in "and N more", which loads
+        its next page (one lookup) when chosen."""
         from .graphread import linkage
 
         res = self.map_res
@@ -1077,10 +1078,13 @@ class Walker(Horizontal):
                 how = linkage(n["relation"], n.get("out", True))["one"] if n.get("relation") else ""
                 parts = ["  ", (n["id"], "bold"), "  ", n.get("name") or "", "  ", (how, "dim")]
                 if n.get("onward"):
-                    parts.append((f"  {n['onward']} more through it", "dim"))
+                    parts.append((f"  {term.onward_words(n['onward'])}", "dim"))
                 ol.add_option(Option(Text.assemble(*parts), id="1|" + n["id"]))
             if total > len(rows):
                 ol.add_option(Option(Text(f"  and {total - len(rows)} more: Enter lists them", style="dim"), id=f"more|{group}|{len(rows)}"))
+        ol.add_option(None)
+        ol.add_option(Option(Text(term.ONWARD_NOTE.format(node=c["id"]).replace("phaneris <record id> GRF lists them", "Enter on it lists them"),
+                                  style="dim"), disabled=True))  # fmt: skip
         ol.highlighted = min(keep, ol.option_count - 1) if ol.option_count else None
         ol.focus()
 
