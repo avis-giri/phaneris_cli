@@ -475,8 +475,8 @@ def run(ctx, tokens):
         return
     if subject["kind"] == "disclosure" and subject["row"].get("graph") and code not in GRAPH_CODES:
         did = subject["id"]
-        fail(f"{code} reads the scoring run, and {did}'s report is built from the knowledge graph instead.",
-             f"Its full report: {ctx.api.server}/console/disclosures/{did}. Here: phaneris {did} DES, GRF, GRAPH or ASK")  # fmt: skip
+        fail(f"{code} is not ready yet for reports built from the knowledge graph; {did}'s scores are under SCR.",
+             f"Here: phaneris {did} SCR, DES, GRF, GRAPH or ASK. Its full report: {ctx.api.server}/console/disclosures/{did}")  # fmt: skip
     allowed = CODES[code][1]
     looks_disclosure = re.match(r"^T-\d", str(subject.get("node") or "")) or subject.get("type") == "asset"
     if subject["kind"] == "record" and looks_disclosure and "disclosure" in allowed and "record" not in allowed:
@@ -542,7 +542,7 @@ def screen_des(ctx, subject):
         heading(ctx, subject, "DES", f"disclosed {subject['row']['as_of']}")
         for line in graph_brief(s, subject["row"], ctx.api.server):
             ctx.p(line)
-        ctx.p(s.dim(f"Next: {subject['id']} GRF · GRAPH · ASK" if s.color else f"Next: {subject['id']} GRF, GRAPH, ASK"))
+        ctx.p(s.dim(f"Next: {subject['id']} SCR · GRF · GRAPH · ASK" if s.color else f"Next: {subject['id']} SCR, GRF, GRAPH, ASK"))
         return
     if subject["kind"] == "disclosure":
         summary = _summary(ctx, subject)
@@ -616,8 +616,58 @@ def _summary(ctx, subject):
     return ctx.api.get(f"/disclosures/{quote(subject['id'], safe='')}/summary")["summary"]
 
 
+def screen_graph_scr(ctx, subject):
+    """A knowledge-graph disclosure's scores, read from its report (the card kept for the live import), so the terminal
+    and the report always say the same: each scored metric with the parts it is the average of, then the metrics not
+    scored yet by name."""
+    from urllib.parse import quote
+
+    s = ctx.s
+    did = subject["id"]
+    card = ctx.api.get(f"/disclosures/{quote(did, safe='')}/card")["card"]
+    metrics = card.get("metrics") or []
+    scored = [m for m in metrics if m.get("state") == "scored"]
+    later = [m for m in metrics if m.get("state") != "scored"]
+    if ctx.out.as_json:
+        keep = ("metric", "score", "used", "total", "parts", "among")
+        return ctx.out.data({"id": did, "scored": [{k: m.get(k) for k in keep} for m in scored], "being_worked_on": [m["metric"] for m in later]})
+    heading(ctx, subject, "SCR", "scored from the knowledge graph")
+    num = lambda x: "none" if x is None else str(x)  # noqa: E731
+    name_w = max([16] + [len(m["metric"]) for m in scored] + [len(p["factor"]) + 2 for m in scored for p in m.get("parts") or []])
+    bar = max(10, min(40, s.width - name_w - 26))
+    ctx.p(s.bold("Metrics") + s.dim("   0 to 100, the middle line is 50, the middle of comparable records"))
+    how = {"weakest": "its weakest fact", "average": "average of its facts"}
+    for m in scored:
+        sc = m.get("score")
+        facts = f"{m.get('used') or 0} of {m.get('total') or 0} facts"
+        ctx.p()
+        ctx.p(f"  {s.bold(m['metric'].ljust(name_w))}  {draw.score_bar(s, None if sc is None else sc / 100, bar)} "
+              f"{s.bold(num(sc).rjust(4))}  {s.dim(facts)}")  # fmt: skip
+        for p in m.get("parts") or []:
+            ps = p.get("score")
+            ctx.p(f"    {p['factor'].ljust(name_w - 2)}  {draw.score_bar(s, None if ps is None else ps / 100, bar)} "
+                  f"{num(ps).rjust(4)}  {s.dim(how.get(p.get('how'), ''))}")  # fmt: skip
+        if m.get("among"):
+            a = m["among"]
+            among = f"Higher than {a['below']}% of {a['n']} comparable disclosures scored on at least half the facts."
+            for line in s.wrap(among, "    ").splitlines():
+                ctx.p(s.dim(line))
+    ctx.p()
+    for line in s.wrap("Each score is the average of its parts; each part is where its facts stand among comparable records. "
+                       "Every fact is read from the knowledge graph.").splitlines():  # fmt: skip
+        ctx.p(s.dim(line))
+    if later:
+        for line in s.wrap(f"Being worked on: {', '.join(m['metric'] for m in later)}. There is no deal chance for it yet.").splitlines():
+            ctx.p(s.dim(line))
+    ctx.p()
+    ctx.p(s.dim("Every fact and its record: ") + f"{ctx.api.server}/console/disclosures/{did}")
+    ctx.p(s.dim(f"Next: {did} DES · GRF · GRAPH · ASK" if s.color else f"Next: {did} DES, GRF, GRAPH, ASK"))
+
+
 def screen_scr(ctx, subject):
     s = ctx.s
+    if subject["kind"] == "disclosure" and subject["row"].get("graph"):
+        return screen_graph_scr(ctx, subject)
     summary = _summary(ctx, subject)
     if ctx.out.as_json:
         return ctx.out.data(summary)
@@ -804,7 +854,7 @@ GROUP_WORDS = {"patents": "Patents", "people": "People", "owners": "Owners", "cl
                "companies": "Companies and deals", "grants": "Grants and funders", "papers": "Papers", "disclosures": "Disclosures",
                "other": "Other records"}  # fmt: skip
 # the codes that work on a knowledge-graph disclosure; the rest read the scoring run it is not part of
-GRAPH_CODES = ("DES", "GRF", "GRAPH", "ASK", "HELP", "REL")
+GRAPH_CODES = ("DES", "SCR", "GRF", "GRAPH", "ASK", "HELP", "REL")
 
 
 def onward_words(k):

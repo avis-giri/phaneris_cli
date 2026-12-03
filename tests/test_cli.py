@@ -251,6 +251,7 @@ class Fake(BaseHTTPRequestHandler):
     two_step = False  # the account has two-step sign-in on: password sign-in needs code 123456
     idle = False  # the server has ended the sign-in for being idle
     drivers = DRIVERS
+    console = None  # a test may serve a graph-only console instead of CONSOLE
     quota = {"unlimited": False, "kind": "disclosure", "limit": 10, "window_hours": 12, "free_left": 9, "credits": 0, "remaining": 9}
 
     def log_message(self, *a):
@@ -288,7 +289,9 @@ class Fake(BaseHTTPRequestHandler):
         if url.path == "/api/auth/me":
             return self._send(200, {"user": {"username": "pat", "display_name": "Pat", "role": Fake.role, "workspace": "aldermoor"}})
         if url.path == "/api/console":
-            return self._send(200, CONSOLE)
+            return self._send(200, Fake.console or CONSOLE)
+        if url.path == "/api/disclosures/T-019443/card":
+            return self._send(200, {"card": GRAPH_CARD})
         if url.path == "/api/disclosures/T-1/summary":
             return self._send(200, {"summary": SUMMARY})
         if url.path == "/api/disclosures/T-1/drivers":
@@ -733,6 +736,36 @@ def test_scr_draws_stages_metrics_and_the_strip(server, capsys, monkeypatch):
                  "IP defensibility", "Real", "Inferred", "6 of 15 facts measured", "Checks: Term clear"):  # fmt: skip
         assert part in out, part
     assert json.loads(run(capsys, "--json", "T-1", "SCR"))["stages"]["leaves"]["out"] == 0.05
+
+
+GRAPH_CONSOLE = {
+    "graph_only": True,
+    "states": {},
+    "graph_examples": [{"id": "T-019443", "name": "Airway valve", "title": "Airway valve", "institution": "Penn", "patent": "12226575",
+                        "disclosure_date": "2019-05-01", "scores": {"ipd": 64, "ms": 49}}],
+}  # fmt: skip
+GRAPH_CARD = {
+    "id": "T-019443",
+    "metrics": [
+        {"metric": "IP defensibility", "state": "scored", "score": 64, "used": 9, "total": 12, "factors": [],
+         "parts": [{"factor": "Claim strength", "score": 70, "how": "average"}], "among": {"n": 120, "below": 71}},
+        {"metric": "Market signal", "state": "scored", "score": 49, "used": 5, "total": 8, "parts": [], "factors": []},
+        {"metric": "Team track record", "state": "being_worked_on", "factors": []},
+    ],
+}  # fmt: skip
+
+
+def test_scr_on_a_graph_disclosure_shows_the_reports_own_scores(server, capsys, monkeypatch):
+    signed(server, capsys, monkeypatch)
+    monkeypatch.setattr(Fake, "console", GRAPH_CONSOLE)
+    out = run(capsys, "T-019443", "SCR")
+    for part in ("scored from the knowledge graph", "IP defensibility", "9 of 12 facts", "Claim strength", "average of its facts",
+                 "Higher than 71% of 120 comparable", "Being worked on: Team track record", "/console/disclosures/T-019443"):  # fmt: skip
+        assert part in out, part
+    assert "reads the scoring run" not in out
+    data = json.loads(run(capsys, "--json", "T-019443", "SCR"))
+    assert [m["score"] for m in data["scored"]] == [64, 49] and data["being_worked_on"] == ["Team track record"]
+    assert "is not ready yet" in failed(capsys, "T-019443", "WHY")
 
 
 def test_why_shows_the_models_terms_and_says_when_it_cannot(server, capsys, monkeypatch):
