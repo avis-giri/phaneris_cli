@@ -171,6 +171,8 @@ HINTS = {
     "upload_limit": "See today's uploads: phaneris push-graph --status",
     "graph_shrank": "Check the export. If it is right, an admin loads it with scripts/update_graph.sh.",
     "upload_rejected": "Nothing went live. Run phaneris push-graph again; it starts over.",
+    "test_out_of_date": "Test the file again: phaneris push-graph FILE --test",
+    "not_a_test": "See the uploads: phaneris push-graph --status",
 }
 
 
@@ -702,6 +704,35 @@ def _graph_status_text(s):
         c = r.get("counts") or {}
         why = f" ({r['problem']})" if r.get("problem") else ""
         print(f"  {r['id']:>4}  {str(r['created_at'])[:16]}  {r['by']:<12} {r['status']:<10} {r['graph']}  {c.get('nodes', 0):,} nodes{why}")
+    t = s.get("test")
+    if t:
+        print(f"\nTest upload {t['id']} (graph {t['graph']}), not live:")
+        _test_report_text(t.get("report") or {})
+        if t.get("publishable"):
+            print(f"Put it live: phaneris push-graph --publish {t['id']}    Drop it: phaneris push-graph --discard {t['id']}")
+        else:
+            print("The live data changed since this test. Test the file again before publishing.")
+
+
+def _test_report_text(r):
+    """What would change on the site if a tested graph went live."""
+    if not r:
+        return
+    rows = [[x["type"], f"{x['live']:,}", f"{x['test']:,}", f"{x['test'] - x['live']:+,}"] for x in r.get("records") or []]
+    width = max([len(x[0]) for x in rows] + [12])
+    print(f"  {'Records':<{width}} {'live':>9} {'test':>9} {'change':>8}")
+    for name, a, b, d in rows:
+        print(f"  {name:<{width}} {a:>9} {b:>9} {d:>8}")
+    print(f"  Records added {r.get('records_added', 0):,}, removed {r.get('records_removed', 0):,}. "
+          f"Links added {r.get('links_added', 0):,}, removed {r.get('links_removed', 0):,}.")  # fmt: skip
+    for key, word in (("disclosures_added", "added"), ("disclosures_removed", "removed")):
+        n = r.get(f"{key}_count") or 0
+        if n:
+            more = f" and {n - len(r[key]):,} more" if n > len(r[key]) else ""
+            print(f"  Disclosures {word}: {', '.join(r[key])}{more}")
+    if r.get("loose_links"):
+        print(f"  {r['loose_links']:,} links point at a record the graph does not have (skipped by the console), "
+              f"for example {', '.join(r.get('loose_sample') or [])[:200]}")  # fmt: skip
 
 
 @api_errors
@@ -716,6 +747,15 @@ def cmd_push_graph(args, out):
     status = api.get("/graph-uploads")  # checks the account, two-step sign-in and this client's version first
     if args.status:
         out.data(status, lambda: _graph_status_text(status))
+        return
+    if args.publish is not None:
+        done = api.post(f"/graph-uploads/{args.publish}/publish")
+        c = done.get("counts") or {}
+        out.data(done, f"Live: tested upload {args.publish} is import {done['import']} with {c.get('nodes', 0):,} nodes and "
+                       f"{c.get('edges', 0):,} edges. The previous import {done['previous']} is kept so an admin can switch back.")  # fmt: skip
+        return
+    if args.discard is not None:
+        out.data(api.post(f"/graph-uploads/{args.discard}/discard"), f"Dropped test upload {args.discard}. Nothing changed on the site.")
         return
     if not args.file:
         fail("give the graph export to upload.", "phaneris push-graph ~/Downloads/asset_graph.graphml")
@@ -747,7 +787,7 @@ def cmd_push_graph(args, out):
     if args.check:
         out.data({"status": "checked", "graph": decl["graph_sha"], "counts": c}, "Checked only; nothing was uploaded.")
         return
-    started = api.post("/graph-uploads", decl)
+    started = api.post("/graph-uploads", {**decl, "test": bool(args.test)})
     if started.get("status") == "same":
         out.data(started, started.get("message") or "This graph is already live.")
         return
@@ -760,6 +800,17 @@ def cmd_push_graph(args, out):
         _send_piece(api, upload, kind, n, data)
         sent += len(data)
         say(f"  sent {i} of {len(pieces)} pieces ({sent / 1e6:.1f} MB)")
+    if args.test:
+        say("Checking the whole graph on the server and comparing it with the live one (it does not go live)...")
+        done = api.post(f"/graph-uploads/{upload}/finish")
+
+        def report():
+            print(f"Tested: upload {upload} is kept as import {done['import']}, not live. Compared with live import {done['live_import']}:")
+            _test_report_text(done.get("report") or {})
+            print(f"Put it live: phaneris push-graph --publish {upload}    Drop it: phaneris push-graph --discard {upload}")
+
+        out.data(done, report)
+        return
     say("Checking the whole graph on the server and putting it live...")
     done = api.post(f"/graph-uploads/{upload}/finish")
     out.data(
@@ -1341,7 +1392,10 @@ def build_parser():
     s.add_argument("file", nargs="?", help="the GraphML export")
     s.add_argument("--note", help="what changed, kept with the upload (up to 200 characters)")
     s.add_argument("--check", action="store_true", help="read and pack the file here, upload nothing")
-    s.add_argument("--status", action="store_true", help="the live graph, today's uploads and the last ten")
+    s.add_argument("--test", action="store_true", help="upload and check it on the server and compare with the live graph, without going live")
+    s.add_argument("--publish", type=int, metavar="UPLOAD", help="put a tested upload live (no second upload)")
+    s.add_argument("--discard", type=int, metavar="UPLOAD", help="drop a tested upload")
+    s.add_argument("--status", action="store_true", help="the live graph, today's uploads, the last ten and a waiting test")
     s.set_defaults(fn=cmd_push_graph)
 
     s = sub.add_parser("ask", help="ask about a disclosure or the whole knowledge graph")
