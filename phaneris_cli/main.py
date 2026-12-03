@@ -163,6 +163,14 @@ HINTS = {
     "disclosure_required": "Add --disclosure ID (see: phaneris disclosures).",
     "password_change_required": "Sign in once at the console in a browser, choose your password, then run: phaneris login",
     "out_of_reach": "Lookups reach what your disclosure connects to. Ask across the graph: phaneris ask --graph (/kg in the window)",
+    "update_required": "Update the command line: pipx upgrade phaneris-cli",
+    "not_uploader": "Ask an admin to allow graph uploads for your account.",
+    "two_step_required": "Turn on two-step sign-in in the console (Settings), then run: phaneris login",
+    "terminal_only": "Run: phaneris push-graph FILE.graphml",
+    "upload_busy": "See what is arriving: phaneris push-graph --status",
+    "upload_limit": "See today's uploads: phaneris push-graph --status",
+    "graph_shrank": "Check the export. If it is right, an admin loads it with scripts/update_graph.sh.",
+    "upload_rejected": "Nothing went live. Run phaneris push-graph again; it starts over.",
 }
 
 
@@ -667,6 +675,98 @@ EXAMPLE = {
     "inventors": [{"name": "Jane Doe", "orcid": ""}],
     "disclosure_date": "2026-01-15",
 }
+
+
+PIECE_TRIES = 3
+
+
+def _send_piece(api, upload, kind, n, data):
+    """One piece, tried again when the connection drops or the piece arrives damaged."""
+    for attempt in range(1, PIECE_TRIES + 1):
+        try:
+            return api.put_bytes(f"/graph-uploads/{upload}/{kind}/{n}", data)
+        except ApiError as e:
+            if attempt == PIECE_TRIES or not (e.status == 0 or e.status >= 500 or e.code == "piece_damaged"):
+                raise
+            time.sleep(2 * attempt)
+
+
+def _graph_status_text(s):
+    live = (s.get("live") or {}).get("phaneron")
+    if live:
+        c = live.get("counts") or {}
+        print(f"Live graph {live['graph']} (import {live['import']}): {c.get('nodes', 0):,} nodes, {c.get('edges', 0):,} edges")
+    t = s.get("today") or {}
+    print(f"Uploads started in the last 24 hours: {t.get('started', 0)} of {t.get('limit', 0)}")
+    for r in s.get("recent") or []:
+        c = r.get("counts") or {}
+        why = f" ({r['problem']})" if r.get("problem") else ""
+        print(f"  {r['id']:>4}  {str(r['created_at'])[:16]}  {r['by']:<12} {r['status']:<10} {r['graph']}  {c.get('nodes', 0):,} nodes{why}")
+
+
+@api_errors
+def cmd_push_graph(args, out):
+    """Upload a new knowledge graph export (only for accounts an admin allowed). The file is read and packed here; the
+    server checks every piece and the whole, then puts it live and keeps the previous one to switch back to."""
+    import pathlib
+
+    from . import graphfile
+
+    api = signed_in(args)
+    status = api.get("/graph-uploads")  # checks the account, two-step sign-in and this client's version first
+    if args.status:
+        out.data(status, lambda: _graph_status_text(status))
+        return
+    if not args.file:
+        fail("give the graph export to upload.", "phaneris push-graph ~/Downloads/asset_graph.graphml")
+    path = pathlib.Path(args.file).expanduser()
+    if not path.is_file():
+        fail(f"no file at {path}")
+
+    def say(text):
+        if not out.as_json:
+            print(text, flush=True)
+
+    say(f"Reading {path.name} on this computer...")
+    try:
+        decl, graph_pieces, details_pieces, summary = graphfile.pack(path, status["limits"]["part_bytes"], note=args.note or "")
+    except (OSError, ValueError, SyntaxError) as e:  # SyntaxError covers a GraphML file that is not valid XML
+        fail(f"could not read the graph: {e}")
+    c = decl["counts"]
+    say(
+        f"{c['nodes']:,} nodes and {c['edges']:,} edges ({c['disclosures']:,} disclosures, {c['patents']:,} patents, "
+        f"{c['inventors']:,} inventors). Packed: graph {summary['graph_bytes'] / 1e6:.1f} MB, held fields "
+        f"{summary['details_bytes'] / 1e6:.1f} MB. Graph {decl['graph_sha'][:12]}."
+    )
+    if summary["loose_edges"]:
+        say(f"Note: {summary['loose_edges']:,} edges point at a node that is not in the graph. They are kept and skipped when read.")
+    live = (status.get("live") or {}).get("phaneron") or {}
+    if live.get("graph") == decl["graph_sha"][:12]:
+        out.data({"status": "same", "graph": decl["graph_sha"]}, "This graph is already live. Nothing was uploaded.")
+        return
+    if args.check:
+        out.data({"status": "checked", "graph": decl["graph_sha"], "counts": c}, "Checked only; nothing was uploaded.")
+        return
+    started = api.post("/graph-uploads", decl)
+    if started.get("status") == "same":
+        out.data(started, started.get("message") or "This graph is already live.")
+        return
+    upload = started["upload"]
+    pieces = [("graph", n, p) for n, p in enumerate(graph_pieces)]
+    if started.get("send_details"):
+        pieces += [("details", n, p) for n, p in enumerate(details_pieces)]
+    sent = 0
+    for i, (kind, n, data) in enumerate(pieces, 1):
+        _send_piece(api, upload, kind, n, data)
+        sent += len(data)
+        say(f"  sent {i} of {len(pieces)} pieces ({sent / 1e6:.1f} MB)")
+    say("Checking the whole graph on the server and putting it live...")
+    done = api.post(f"/graph-uploads/{upload}/finish")
+    out.data(
+        done,
+        f"Live: upload {upload} is import {done['import']} with {c['nodes']:,} nodes and {c['edges']:,} edges. "
+        f"The previous import {done['previous']} is kept so an admin can switch back.",
+    )
 
 
 @api_errors
@@ -1237,6 +1337,12 @@ def build_parser():
     s.add_argument("--example", action="store_true", help="print an example file and stop")
     s.set_defaults(fn=cmd_score)
     sub.add_parser("jobs", help="your scoring jobs").set_defaults(fn=cmd_jobs)
+    s = sub.add_parser("push-graph", help="upload a new knowledge graph export (allowed accounts only)")
+    s.add_argument("file", nargs="?", help="the GraphML export")
+    s.add_argument("--note", help="what changed, kept with the upload (up to 200 characters)")
+    s.add_argument("--check", action="store_true", help="read and pack the file here, upload nothing")
+    s.add_argument("--status", action="store_true", help="the live graph, today's uploads and the last ten")
+    s.set_defaults(fn=cmd_push_graph)
 
     s = sub.add_parser("ask", help="ask about a disclosure or the whole knowledge graph")
     s.add_argument("question", nargs="?")
@@ -1362,6 +1468,7 @@ SUBCOMMANDS = (
     "report",
     "score",
     "jobs",
+    "push-graph",
     "ask",
     "usage",
     "buy",

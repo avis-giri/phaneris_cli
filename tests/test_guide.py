@@ -19,7 +19,7 @@ def text():
     return "\n".join(b for _, _, b in guide.TOPICS)
 
 
-IN_HOUSE = {"USERS", "admin", "support"}  # staff tools, documented in the private operations guide only
+IN_HOUSE = {"USERS", "admin", "support", "push-graph"}  # staff tools, documented in the private operations guide only
 
 
 def test_every_code_and_command_is_in_the_guide():

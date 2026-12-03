@@ -44,12 +44,15 @@ class Api:
         self.server = server.rstrip("/")
         self.token = token
 
-    def call(self, method, path, body=None, raw=False, background=False):
-        data = None if body is None else json.dumps(body).encode()
+    def call(self, method, path, body=None, raw=False, background=False, content=None):
+        """`body` is sent as JSON; `content` bytes are sent as they are (a graph piece)."""
+        data = content if content is not None else (None if body is None else json.dumps(body).encode())
         req = urllib.request.Request(self.server + "/api" + path, data=data, method=method)
         req.add_header("User-Agent", f"phaneris-cli/{__version__} ({platform.system()})")
         req.add_header("Accept", "application/json")
-        if data is not None:
+        if content is not None:
+            req.add_header("Content-Type", "application/octet-stream")
+        elif data is not None:
             req.add_header("Content-Type", "application/json")
         if self.token:
             req.add_header("Authorization", f"Bearer {self.token}")
@@ -86,6 +89,9 @@ class Api:
 
     def post(self, path, body=None):
         return self.call("POST", path, body if body is not None else {})
+
+    def put_bytes(self, path, content):
+        return self.call("PUT", path, content=content)
 
 
 class CachedApi:
